@@ -12,9 +12,7 @@ export interface IntakeField {
 export const FIELDS: IntakeField[] = [
   { id: 'timestamp', question: 'Timestamp', match: ['timestamp', 'submitted', 'completion time', 'start time'] },
   { id: 'fullName', question: 'Full name', match: ['full name', 'legal name', 'your name'] },
-  { id: 'preferredName', question: 'Preferred name, and how to say it', match: ['preferred name'] },
-  { id: 'gradYear', question: 'Graduation year', match: ['graduation year', 'grad year', 'class of'] },
-  { id: 'positions', question: 'Positions played', match: ['positions'] },
+  { id: 'grade', question: 'Grade this school year', match: ['grade this school year', 'what grade', 'grade', 'graduation year', 'grad year', 'class of'] },
   { id: 'throwingHand', question: 'Throwing hand', match: ['throwing hand', 'throw with'] },
   { id: 'lastGame', question: 'When did you last pitch in a game?', match: ['last pitch in a game'] },
   { id: 'lastMound', question: 'When did you last throw off a mound?', match: ['off a mound'] },

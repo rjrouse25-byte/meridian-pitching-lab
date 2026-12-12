@@ -3,7 +3,8 @@ import { Rating } from 'ts-fsrs';
 import { checkAnswer, findDuplicate, levenshtein, normalize } from '../src/lib/names';
 import { applyReview, buildQueue, gradeFor, newMemoryCards, pickChoices } from '../src/lib/memory';
 import { mapHeaders, proposeStage, scaleIndex, splitRow, FIELDS, templateCsv, splitFullName } from '../src/lib/intake';
-import { suggestImages } from '../src/lib/mnemonics';
+import { aidFor, buildAids, imagesFor } from '../src/lib/mnemonics';
+import { gradeLabel, gradYearFromGrade, parseGradeAnswer } from '../src/lib/grade';
 import type { Athlete } from '../src/types';
 
 function ath(id: string, firstName: string, lastName: string, extra: Partial<Athlete> = {}): Athlete {
@@ -75,21 +76,57 @@ describe('memory scheduling', () => {
   });
 });
 
-describe('mnemonics', () => {
-  it('suggests pictures from the name only', () => {
-    expect(suggestImages('Mason', 'Brooks')).toEqual(['Mason: a brick mason laying bricks', 'Brooks: a babbling brook']);
-    expect(suggestImages('Luke', 'Hartley')[0]).toBe('Hartley starts like hart: a deer with antlers');
-    expect(suggestImages('Xyz', 'Qwv')).toEqual([]);
+describe('memory aids', () => {
+  it('writes an aid from the name alone, first and last name together', () => {
+    const [best] = buildAids('Mason', 'Brooks');
+    expect(best.text).toBe('Mason = a brick mason laying bricks. Brooks = a babbling brook. Picture a brick mason laying bricks with a babbling brook.');
+  });
+  it('falls back to what the name starts like, then to its opening sound', () => {
+    expect(imagesFor('Hartley', 'last')[0]).toMatchObject({ image: 'a deer with antlers', source: 'starts-like', key: 'Hart' });
+    expect(imagesFor('Kimura', 'last')[0]).toMatchObject({ image: 'a kimono', source: 'starts-like' });
+    expect(imagesFor('Xyzzq', 'last')).toEqual([]);
+    expect(imagesFor('Quorbel', 'last')[0]).toMatchObject({ image: 'a quilt', source: 'sound' });
+  });
+  it('gives several different ideas and covers every fictional player', () => {
+    const ideas = buildAids('Diego', 'Ramirez');
+    expect(ideas.length).toBeGreaterThan(1);
+    expect(new Set(ideas.map((i) => i.text)).size).toBe(ideas.length);
+    for (const [f, l] of [['Jack', 'Thornton'], ['Caleb', 'Whitaker'], ['Ethan', 'Cho'], ['Owen', 'Fischer'], ['Noah', 'Kimura'], ['Grayson', 'Hale'], ['Mateo', 'Silva']]) {
+      const [a] = buildAids(f, l);
+      expect(a.first && a.last, `${f} ${l}`).toBeTruthy();
+    }
+  });
+  it("keeps the coach's own aid when there is one", () => {
+    expect(aidFor({ firstName: 'Mason', lastName: 'Brooks', mnemonic: 'My own' })).toBe('My own');
+    expect(aidFor({ firstName: 'Mason', lastName: 'Brooks', mnemonic: '' })).toContain('brick mason');
+  });
+});
+
+describe('grade', () => {
+  const dec = new Date(2026, 11, 12);
+  const sep = new Date(2027, 8, 1);
+  it('works out graduating year from grade and moves up each August', () => {
+    expect(gradYearFromGrade(12, dec)).toBe(2027);
+    expect(gradYearFromGrade(9, dec)).toBe(2030);
+    expect(gradeLabel(2030, dec)).toBe('Freshman');
+    expect(gradeLabel(2030, sep)).toBe('Sophomore');
+    expect(gradeLabel(2027, sep)).toBe('Graduated');
+  });
+  it('reads grade answers in several forms', () => {
+    expect(parseGradeAnswer('Junior', dec)).toBe(2028);
+    expect(parseGradeAnswer('10th', dec)).toBe(2029);
+    expect(parseGradeAnswer('Class of 2030', dec)).toBe(2030);
+    expect(parseGradeAnswer('', dec)).toBeNull();
   });
 });
 
 describe('intake', () => {
   const q = (id: string) => FIELDS.find((f) => f.id === id)!.question;
   it('maps form headers, including slightly different wording', () => {
-    const headers = ['Timestamp', 'Full name', 'Preferred name, and how to say it', 'When did you last throw at all?', 'Right now, how does your throwing arm feel?', 'How does your arm usually feel the day after you throw hard?', 'Any current restriction from a doctor or trainer?'];
+    const headers = ['Timestamp', 'Full name', 'What grade are you in?', 'When did you last throw at all?', 'Right now, how does your throwing arm feel?', 'How does your arm usually feel the day after you throw hard?', 'Any current restriction from a doctor or trainer?'];
     const m = mapHeaders(headers);
     expect(m.fullName).toBe('Full name');
-    expect(m.preferredName).toBe('Preferred name, and how to say it');
+    expect(m.grade).toBe('What grade are you in?');
     expect(m.armFeel).toBe('Right now, how does your throwing arm feel?');
     expect(m.dayAfter).toBe('How does your arm usually feel the day after you throw hard?');
     expect(m.restriction).toBe('Any current restriction from a doctor or trainer?');

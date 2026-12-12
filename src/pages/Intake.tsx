@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
+import { parseGradeAnswer } from '../lib/grade';
 import Papa from 'papaparse';
 import { useState } from 'react';
 import { db, displayName, newId } from '../db';
@@ -77,8 +78,8 @@ export function Intake() {
         const { firstName, lastName } = splitFullName(p.fields.fullName);
         const now = new Date().toISOString();
         const a: Athlete = {
-          id: newId(), firstName, lastName, preferredName: (p.fields.preferredName.split(/[,(]/)[0] ?? '').trim() === firstName ? '' : (p.fields.preferredName.split(/[,(]/)[0] ?? '').trim(),
-          pronunciation: '', birthDate: '', gradYear: Number(p.fields.gradYear.replace(/\D/g, '')) || null, level: '', jersey: '',
+          id: newId(), firstName, lastName, preferredName: '',
+          pronunciation: '', birthDate: '', gradYear: parseGradeAnswer(p.fields.grade ?? ''), level: '', jersey: '',
           throws: /left/i.test(p.fields.throwingHand) ? 'L' : /right/i.test(p.fields.throwingHand) ? 'R' : '',
           positions: ['P'], photo: null, pronunciationAudio: null, faceCue: '', mnemonic: '', fictional: false, archived: false, createdAt: now, updatedAt: now,
         };

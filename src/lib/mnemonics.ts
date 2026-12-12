@@ -1,122 +1,110 @@
 import { normalize } from './names';
+import { CHUNKS, FIRST_NAMES, LAST_NAMES } from './aidData';
 
-// Concrete pictures for names or name parts that are already everyday words.
-// Suggestions come from the name only. The face feature is always chosen by the coach.
-const IMAGES: Record<string, string> = {
-  archer: 'an archer drawing a bow',
-  baker: 'a baker pulling bread from an oven',
-  banks: 'a bank vault door',
-  bell: 'a ringing bell',
-  bird: 'a bird taking off',
-  bishop: 'a chess bishop',
-  black: 'a chalkboard',
-  bo: 'a bow tied on a gift',
-  bridges: 'a long bridge',
-  brook: 'a babbling brook',
-  brooks: 'a babbling brook',
-  brown: 'a brown bear',
-  bush: 'a round green bush',
-  carter: 'a horse pulling a cart',
-  cash: 'a stack of cash',
-  castle: 'a stone castle',
-  chase: 'a dog chasing a ball',
-  church: 'a white church steeple',
-  cole: 'a lump of coal',
-  colt: 'a young horse',
-  cook: 'a chef with a big pot',
-  cooper: 'a barrel maker hammering a barrel',
-  crane: 'a construction crane',
-  dale: 'a green valley',
-  day: 'a bright sunrise',
-  dean: 'a dean in a cap and gown',
-  drew: 'a pencil sketch',
-  field: 'an open ball field',
-  fields: 'an open ball field',
-  fisher: 'someone casting a fishing line',
-  fischer: 'someone casting a fishing line',
-  fletcher: 'feathers on an arrow',
-  ford: 'a truck crossing a river',
-  fox: 'a red fox',
-  frost: 'frost on a windshield',
-  glen: 'a quiet valley',
-  glenn: 'a quiet valley',
-  gold: 'a gold bar',
-  grant: 'a big check',
-  gray: 'a gray storm cloud',
-  green: 'fresh green paint',
-  hale: 'hail bouncing off the dugout roof',
-  hall: 'a long hallway',
-  hart: 'a deer with antlers',
-  hill: 'a steep hill',
-  hunter: 'a hunter in orange',
-  jack: 'a car jack lifting a tire',
-  jay: 'a blue jay',
-  king: 'a gold crown',
-  knight: 'a knight in armor',
-  lake: 'a calm lake',
-  lane: 'a running lane',
-  little: 'a tiny toy',
-  mason: 'a brick mason laying bricks',
-  mike: 'a microphone',
-  miller: 'a flour mill wheel',
-  moon: 'a full moon',
-  page: 'a turning book page',
-  parker: 'a full parking lot',
-  porter: 'a porter pushing a luggage cart',
-  price: 'a price tag',
-  reed: 'reeds by a pond',
-  reyes: 'rays of sunshine',
-  rhodes: 'a road map',
-  ridge: 'a mountain ridge',
-  rivers: 'a rushing river',
-  rose: 'a red rose',
-  ryder: 'a rider on a horse',
-  sawyer: 'a saw cutting wood',
-  shepherd: 'a shepherd with sheep',
-  silva: 'a silver coin',
-  silver: 'a silver trophy',
-  smith: 'a blacksmith at an anvil',
-  snow: 'a snowball',
-  stone: 'a smooth stone',
-  star: 'a shining star',
-  steel: 'a steel beam',
-  summer: 'a sunny pool day',
-  swan: 'a white swan',
-  taylor: 'a tailor with a tape measure',
-  thorn: 'a thorny rose stem',
-  thornton: 'a thorny rose stem',
-  turner: 'a spatula flipping pancakes',
-  ty: 'a necktie',
-  walker: 'someone walking a dog',
-  weaver: 'a loom weaving cloth',
-  white: 'fresh white snow',
-  winter: 'a snowy winter day',
-  wolf: 'a gray wolf',
-  wood: 'a stack of firewood',
-  woods: 'a pine forest',
-  young: 'a baby rattle',
-};
+// Memory aids are written on the device from the name alone. Nothing is sent anywhere,
+// and the photo is never analyzed. The coach can edit any aid.
 
-/** Returns picture suggestions for any part of the name that is an everyday word. */
-export function suggestImages(firstName: string, lastName: string, preferredName = ''): string[] {
-  const parts = [preferredName || firstName, lastName]
-    .flatMap((p) => p.split(/[\s-]+/))
-    .map(normalize)
-    .filter(Boolean);
-  const out: string[] = [];
-  for (const p of parts) {
-    if (IMAGES[p]) out.push(`${capitalize(p)}: ${IMAGES[p]}`);
-    else {
-      // Try the name's opening chunk (Thornton starts with thorn).
-      const key = Object.keys(IMAGES)
-        .filter((k) => k.length >= 4 && p.startsWith(k))
-        .sort((a, b) => b.length - a.length)[0];
-      if (key) out.push(`${capitalize(p)} starts like ${key}: ${IMAGES[key]}`);
+function parse(block: string): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const line of block.split('\n')) {
+    const i = line.indexOf('=');
+    if (i < 0) continue;
+    const k = normalize(line.slice(0, i));
+    const v = line.slice(i + 1).trim();
+    if (k && v && !m.has(k)) m.set(k, v);
+  }
+  return m;
+}
+
+const FIRST = parse(FIRST_NAMES);
+const LAST = parse(LAST_NAMES);
+const CHUNK = parse(CHUNKS);
+const ANY = new Map([...LAST, ...FIRST]);
+
+export type AidSource = 'list' | 'starts-like' | 'sound';
+
+export interface NameImage {
+  part: string; // the name or name part, as typed
+  image: string;
+  source: AidSource;
+  key?: string; // the listed word or sound the name starts like
+}
+
+function cap(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** All picture ideas for one name, best first. */
+export function imagesFor(name: string, prefer: 'first' | 'last'): NameImage[] {
+  const out: NameImage[] = [];
+  const seen = new Set<string>();
+  const add = (x: NameImage) => {
+    if (!seen.has(x.image)) {
+      seen.add(x.image);
+      out.push(x);
+    }
+  };
+  for (const raw of name.split(/[\s-]+/).filter(Boolean)) {
+    const n = normalize(raw);
+    if (!n) continue;
+    const main = prefer === 'first' ? FIRST : LAST;
+    const other = prefer === 'first' ? LAST : FIRST;
+    const direct = main.get(n) ?? other.get(n);
+    if (direct) add({ part: cap(raw), image: direct, source: 'list' });
+    // Longest listed name the name starts with (Thornton starts like thorn, Kimball like kim).
+    const starts = [...ANY.keys()]
+      .filter((k) => k.length >= 3 && k !== n && n.startsWith(k))
+      .sort((a, b) => b.length - a.length);
+    for (const k of starts.slice(0, 2)) add({ part: cap(raw), image: ANY.get(k)!, source: 'starts-like', key: cap(k) });
+    // Opening sound, as a last resort.
+    const chunk = [3, 2, 1].map((len) => n.slice(0, len)).find((c) => CHUNK.has(c));
+    if (chunk) add({ part: cap(raw), image: CHUNK.get(chunk)!, source: 'sound', key: cap(chunk) });
+  }
+  return out;
+}
+
+export interface Aid {
+  first: NameImage | null;
+  last: NameImage | null;
+  text: string;
+}
+
+function describe(x: NameImage): string {
+  return x.source === 'list' ? `${x.part} = ${x.image}` : `${x.part} starts like ${x.key}: ${x.image}`;
+}
+
+/**
+ * Builds memory aid options for a player, best first. Each one pairs a picture for the
+ * first name with a picture for the last name, so the coach can picture both together.
+ */
+export function buildAids(firstName: string, lastName: string, max = 6): Aid[] {
+  const fs = imagesFor(firstName, 'first');
+  const ls = imagesFor(lastName, 'last');
+  const out: Aid[] = [];
+  const firsts: Array<NameImage | null> = fs.length ? fs : [null];
+  const lasts: Array<NameImage | null> = ls.length ? ls : [null];
+  // Walk the pairs so early options use the best picture for each name.
+  for (let step = 0; out.length < max && step < firsts.length + lasts.length; step++) {
+    for (let i = 0; i <= step && out.length < max; i++) {
+      const f = firsts[i];
+      const l = lasts[step - i];
+      if (f === undefined || l === undefined) continue;
+      out.push({ first: f, last: l, text: aidText(f, l) });
     }
   }
   return out;
 }
 
-function capitalize(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1);
+function aidText(f: NameImage | null, l: NameImage | null): string {
+  const parts = [f && describe(f), l && describe(l)].filter(Boolean) as string[];
+  if (!parts.length) return '';
+  const plain = (t: string) => t.replace(/\s*\([^)]*\)/g, '');
+  const picture = f && l ? ` Picture ${plain(f.image)} with ${plain(l.image)}.` : '';
+  return `${parts.join('. ')}.${picture}`;
+}
+
+/** The aid to show: the coach's own text when there is one, otherwise the best automatic one. */
+export function aidFor(a: { firstName: string; lastName: string; preferredName?: string; mnemonic: string }): string {
+  if (a.mnemonic.trim()) return a.mnemonic.trim();
+  return buildAids(a.preferredName || a.firstName, a.lastName, 1)[0]?.text ?? '';
 }

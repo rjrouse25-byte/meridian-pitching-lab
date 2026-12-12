@@ -1,16 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { db, displayName, newId } from '../db';
-import { navigate, speakName, useObjectUrl } from '../components/common';
+import { navigate, useObjectUrl } from '../components/common';
 import { PhotoPicker } from '../components/PhotoPicker';
-import { Recorder } from '../components/Recorder';
 import { findDuplicate } from '../lib/names';
-import { suggestImages } from '../lib/mnemonics';
+import { buildAids } from '../lib/mnemonics';
+import { GRADES, gradeFromGradYear, gradYearFromGrade } from '../lib/grade';
 import { deleteAthlete } from '../lib/backup';
 import { STAGES } from '../lib/intake';
 import type { Athlete, Hand, IntakeRecord, Level } from '../types';
-
-const POSITIONS = ['P', 'C', '1B', '2B', '3B', 'SS', 'IF', 'OF', 'DH'];
 
 function blank(): Athlete {
   const now = new Date().toISOString();
@@ -30,6 +28,7 @@ export function AthleteForm({ id }: { id: string }) {
   const [message, setMessage] = useState('');
   const [confirmDup, setConfirmDup] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [aidIndex, setAidIndex] = useState(0);
   const photoUrl = useObjectUrl(a?.photo);
 
   useEffect(() => {
@@ -40,7 +39,9 @@ export function AthleteForm({ id }: { id: string }) {
   if (!a) return <p>Athlete not found. <a href="#/roster">Back to roster</a></p>;
 
   const set = <K extends keyof Athlete>(k: K, v: Athlete[K]) => setA({ ...a, [k]: v });
-  const suggestions = suggestImages(a.firstName, a.lastName, a.preferredName);
+  const aids = buildAids(a.preferredName || a.firstName, a.lastName);
+  const autoAid = aids[aidIndex % Math.max(1, aids.length)]?.text ?? '';
+  const grade = gradeFromGradYear(a.gradYear);
 
   async function save() {
     if (!a) return;
@@ -51,12 +52,12 @@ export function AthleteForm({ id }: { id: string }) {
     const all = await db.athletes.toArray();
     const dup = findDuplicate(a, all);
     if (dup.kind === 'exact') {
-      setMessage(`${displayName(dup.athlete)} with this birth date is already on the roster.`);
+      setMessage(`${displayName(dup.athlete)} is already on the roster.`);
       return;
     }
     if (dup.kind === 'possible' && confirmDup !== dup.athlete.id) {
       setConfirmDup(dup.athlete.id);
-      setMessage(`There is already a ${displayName(dup.athlete)}. If this is a different person, add a birth date for both or press Save again.`);
+      setMessage(`There is already a ${displayName(dup.athlete)}. If this is a different player, press Save again.`);
       return;
     }
     await db.athletes.put({ ...a, firstName: a.firstName.trim(), lastName: a.lastName.trim(), preferredName: a.preferredName.trim(), updatedAt: new Date().toISOString() });
@@ -67,9 +68,9 @@ export function AthleteForm({ id }: { id: string }) {
     <div className="form">
       <header className="page-head">
         <button className="btn ghost" onClick={() => navigate('/roster')}>Roster</button>
-        <h1>{isNew ? 'New athlete' : displayName(a)}</h1>
+        <h1>{isNew ? 'New player' : displayName(a)}</h1>
       </header>
-      {a.fictional && <p className="tag">Fictional practice athlete</p>}
+      {a.fictional && <p className="tag">Fictional practice player</p>}
 
       <section className="panel">
         <h2>Photo</h2>
@@ -90,19 +91,18 @@ export function AthleteForm({ id }: { id: string }) {
         <h2>Name</h2>
         <label>First name<input value={a.firstName} onChange={(e) => set('firstName', e.target.value)} autoComplete="off" /></label>
         <label>Last name<input value={a.lastName} onChange={(e) => set('lastName', e.target.value)} autoComplete="off" /></label>
-        <label>Preferred name<input value={a.preferredName} onChange={(e) => set('preferredName', e.target.value)} autoComplete="off" /></label>
-        <label>How to say it<input value={a.pronunciation} onChange={(e) => set('pronunciation', e.target.value)} autoComplete="off" /></label>
-        <div className="row">
-          <Recorder onDone={(b) => set('pronunciationAudio', b)} />
-          {(a.pronunciationAudio || a.pronunciation || a.firstName) && <button className="btn ghost" onClick={() => speakName(a)}>Play</button>}
-          {a.pronunciationAudio && <button className="btn ghost" onClick={() => set('pronunciationAudio', null)}>Delete recording</button>}
-        </div>
       </section>
 
       <section className="panel">
         <h2>Details</h2>
         <div className="two">
-          <label>Level
+          <label>Grade
+            <select value={grade && grade >= 9 && grade <= 12 ? String(grade) : ''} onChange={(e) => set('gradYear', e.target.value ? gradYearFromGrade(Number(e.target.value)) : null)}>
+              <option value="">Not set</option>
+              {GRADES.map(([n, label]) => <option key={n} value={n}>{label}</option>)}
+            </select>
+          </label>
+          <label>Team
             <select value={a.level} onChange={(e) => set('level', e.target.value as Level)}>
               <option value="">Not set</option><option>Freshman</option><option>JV</option><option>Varsity</option>
             </select>
@@ -113,30 +113,27 @@ export function AthleteForm({ id }: { id: string }) {
               <option value="">Not set</option><option value="R">Right</option><option value="L">Left</option><option value="S">Both</option>
             </select>
           </label>
-          <label>Graduation year<input inputMode="numeric" value={a.gradYear ?? ''} onChange={(e) => set('gradYear', e.target.value ? Number(e.target.value.replace(/\D/g, '')) : null)} /></label>
-          <label>Birth date<input type="date" value={a.birthDate} onChange={(e) => set('birthDate', e.target.value)} /></label>
         </div>
-        <p className="label">Positions</p>
-        <div className="chips">
-          {POSITIONS.map((p) => (
-            <button key={p} className={`chip ${a.positions.includes(p) ? 'on' : ''}`}
-              onClick={() => set('positions', a.positions.includes(p) ? a.positions.filter((x) => x !== p) : [...a.positions, p])}>{p}</button>
-          ))}
-        </div>
+        {a.gradYear && grade !== null && (grade < 9 || grade > 12) && <p className="hint">Class of {a.gradYear}</p>}
       </section>
 
       <section className="panel private">
-        <h2>Memory aids</h2>
-        <p className="hint">Private to you. Never shown to athletes. Keep it respectful.</p>
-        <label>Face feature to anchor on<input value={a.faceCue} onChange={(e) => set('faceCue', e.target.value)} autoComplete="off" /></label>
-        <label>Picture linking the name to that feature<textarea rows={2} value={a.mnemonic} onChange={(e) => set('mnemonic', e.target.value)} /></label>
-        {suggestions.length > 0 && (
-          <div className="suggest">
-            <p className="label">Sound-alike pictures from the name</p>
-            {suggestions.map((s) => (
-              <button key={s} className="chip" onClick={() => set('mnemonic', a.mnemonic ? `${a.mnemonic} ${s}` : s)}>{s}</button>
-            ))}
-          </div>
+        <h2>Memory aid</h2>
+        <p className="hint">Written from his name. Private to you, never shown to players.</p>
+        {a.firstName.trim() && a.lastName.trim() ? (
+          <>
+            <textarea rows={4} aria-label="Memory aid" value={a.mnemonic || autoAid} onChange={(e) => set('mnemonic', e.target.value)} />
+            <div className="row">
+              {aids.length > 1 && (
+                <button className="btn ghost" onClick={() => { const n = aidIndex + 1; setAidIndex(n); set('mnemonic', aids[n % aids.length].text); }}>Another idea</button>
+              )}
+              {a.mnemonic && <button className="btn ghost" onClick={() => { setAidIndex(0); set('mnemonic', ''); }}>Back to the first idea</button>}
+            </div>
+            <p className="hint">Tip: picture it on something you notice about him, like his hair or his smile.</p>
+            <label>Something you notice about him (optional)<input value={a.faceCue} onChange={(e) => set('faceCue', e.target.value)} autoComplete="off" /></label>
+          </>
+        ) : (
+          <p className="hint">Type his first and last name to get a memory aid.</p>
         )}
       </section>
 
@@ -170,7 +167,7 @@ export function AthleteForm({ id }: { id: string }) {
               <button className="btn ghost" onClick={() => setConfirmDelete(false)}>Keep</button>
             </div>
           ) : (
-            <button className="btn ghost danger-text" onClick={() => setConfirmDelete(true)}>Delete athlete</button>
+            <button className="btn ghost danger-text" onClick={() => setConfirmDelete(true)}>Delete player</button>
           )}
         </section>
       )}

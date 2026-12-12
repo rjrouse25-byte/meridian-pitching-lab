@@ -7,14 +7,14 @@ import { deleteAthlete } from './backup';
 const PEOPLE: Array<[string, string, string, Level, Hand, string, number]> = [
   ['Mason', 'Brooks', '', 'Varsity', 'R', '12', 2027],
   ['Jack', 'Thornton', '', 'Varsity', 'L', '21', 2027],
-  ['Jackson', 'Reyes', 'Jax', 'JV', 'R', '7', 2028],
+  ['Jackson', 'Reyes', '', 'JV', 'R', '7', 2028],
   ['Caleb', 'Whitaker', '', 'Varsity', 'R', '33', 2028],
   ['Diego', 'Ramirez', '', 'JV', 'R', '15', 2029],
   ['Ethan', 'Cho', '', 'Freshman', 'L', '4', 2030],
   ['Owen', 'Fischer', '', 'Varsity', 'R', '18', 2027],
   ['Luke', 'Hartley', '', 'JV', 'R', '9', 2029],
   ['Mateo', 'Silva', '', 'Freshman', 'R', '27', 2030],
-  ['Tyler', 'Banks', 'Ty', 'Varsity', 'R', '30', 2028],
+  ['Tyler', 'Banks', '', 'Varsity', 'R', '30', 2028],
   ['Noah', 'Kimura', '', 'Freshman', 'R', '11', 2030],
   ['Grayson', 'Hale', '', 'JV', 'L', '24', 2029],
 ];

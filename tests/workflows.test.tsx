@@ -5,6 +5,7 @@ import { App } from '../src/App';
 import { db } from '../src/db';
 import { clearAll, exportAll, importAll } from '../src/lib/backup';
 import { seedFictional } from '../src/lib/seed';
+import { gradYearFromGrade, parseGradeAnswer } from '../src/lib/grade';
 import { FIELDS } from '../src/lib/intake';
 
 async function go(path: string) {
@@ -33,26 +34,26 @@ describe('roster', () => {
     expect(await screen.findByText('3 of 12')).toBeTruthy();
   });
 
-  it('adds an athlete and blocks an exact duplicate', async () => {
+  it('adds a player with a grade and an automatic memory aid', async () => {
     render(<App />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Add athlete' }));
+    await user.click(await screen.findByRole('button', { name: 'Add player' }));
     await user.type(await screen.findByLabelText('First name'), 'Riley');
     await user.type(screen.getByLabelText('Last name'), 'Stone');
-    await user.type(screen.getByLabelText('Birth date'), '2009-05-01');
+    await user.selectOptions(screen.getByLabelText('Grade'), 'Junior');
+    const aid = screen.getByLabelText('Memory aid') as HTMLTextAreaElement;
+    expect(aid.value).toContain('Stone = a smooth stone');
+    await user.click(screen.getByRole('button', { name: 'Another idea' }));
+    expect((screen.getByLabelText('Memory aid') as HTMLTextAreaElement).value).not.toBe('');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('1 of 1')).toBeTruthy();
-
-    await user.click(screen.getByRole('button', { name: 'Add athlete' }));
-    await user.type(await screen.findByLabelText('First name'), 'riley');
-    await user.type(screen.getByLabelText('Last name'), 'STONE');
-    await user.type(screen.getByLabelText('Birth date'), '2009-05-01');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('already on the roster');
-    expect(await db.athletes.count()).toBe(1);
+    expect(document.querySelector('.card-meta')!.textContent).toContain('Junior');
+    const saved = (await db.athletes.toArray())[0];
+    expect(saved.gradYear).toBe(gradYearFromGrade(11));
+    expect(saved.mnemonic).not.toBe('');
   });
 
-  it('requires a confirmation for a same-name athlete without birth dates', async () => {
+  it('asks for a confirmation before adding a second player with the same name', async () => {
     await db.athletes.add({ id: 'a1', firstName: 'Sam', lastName: 'Lee', preferredName: '', pronunciation: '', birthDate: '', gradYear: null, level: '', jersey: '', throws: '', positions: [], photo: null, pronunciationAudio: null, faceCue: '', mnemonic: '', fictional: true, archived: false, createdAt: '', updatedAt: '' });
     render(<App />);
     await go('/athlete/new');
@@ -73,7 +74,7 @@ describe('memory trainer', () => {
     render(<App />);
     await go('/train');
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: /Learn 5 new athletes/ }));
+    await user.click(await screen.findByRole('button', { name: /Learn 5 new players/ }));
     // Study screen shows the name, then the test asks for it.
     const heading = await screen.findByRole('heading', { level: 1 });
     const name = heading.textContent!;
@@ -111,7 +112,7 @@ describe('throwing-history import', () => {
     const user = userEvent.setup();
     const data = csv([
       { [Q('timestamp')]: '12/12/2026 9:00', [Q('fullName')]: 'Mason Brooks', [Q('lastThrow')]: 'Within 2 weeks', [Q('longestBreak')]: '2 to 3 months', [Q('daysPerWeek')]: '3 to 4', [Q('bullpens')]: '3 to 5', [Q('lastMound')]: 'Within 2 weeks', [Q('armFeel')]: 'Normal', [Q('restriction')]: 'None' },
-      { [Q('timestamp')]: '12/12/2026 9:05', [Q('fullName')]: 'Riley Newman', [Q('preferredName')]: 'Ri (REE)', [Q('throwingHand')]: 'Left', [Q('lastThrow')]: 'Within 2 weeks', [Q('longestBreak')]: '2 to 3 months', [Q('armFeel')]: 'Painful', [Q('painWhere')]: 'Elbow' },
+      { [Q('timestamp')]: '12/12/2026 9:05', [Q('fullName')]: 'Riley Newman', [Q('grade')]: 'Sophomore', [Q('throwingHand')]: 'Left', [Q('lastThrow')]: 'Within 2 weeks', [Q('longestBreak')]: '2 to 3 months', [Q('armFeel')]: 'Painful', [Q('painWhere')]: 'Elbow' },
     ]);
     const file = new File([data], 'responses.csv', { type: 'text/csv' });
     await screen.findByText('Import responses');
@@ -130,7 +131,8 @@ describe('throwing-history import', () => {
     const riley = intakes.find((r) => r.matchName === 'Riley Newman')!;
     expect(riley.proposal.hold).toBe(true);
     const newAthlete = await db.athletes.get(riley.athleteId!);
-    expect(newAthlete).toMatchObject({ firstName: 'Riley', lastName: 'Newman', preferredName: 'Ri', throws: 'L' });
+    expect(newAthlete).toMatchObject({ firstName: 'Riley', lastName: 'Newman', throws: 'L' });
+    expect(newAthlete?.gradYear).toBe(parseGradeAnswer('Sophomore'));
     const health = await db.health.where('athleteId').equals(riley.athleteId!).first();
     expect(health?.answers.painWhere).toBe('Elbow');
 

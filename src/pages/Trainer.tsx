@@ -1,10 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { db, displayName, firstName } from '../db';
-import { Photo, speakName } from '../components/common';
+import { Photo } from '../components/common';
+import { aidFor } from '../lib/mnemonics';
+import { GRADES, gradeFromGradYear } from '../lib/grade';
 import { checkAnswer } from '../lib/names';
 import { applyReview, buildQueue, gradeFor, newMemoryCards, percent, pickChoices } from '../lib/memory';
-import type { Athlete, Direction, Level, MemoryCard } from '../types';
+import type { Athlete, Direction, MemoryCard } from '../types';
 
 type Mode = 'daily' | 'learn' | 'quick' | 'test';
 interface Item { athleteId: string; direction: Direction; requeued?: boolean }
@@ -20,7 +22,7 @@ export function Trainer() {
   const confusions = useLiveQuery(() => db.confusions.toArray(), []);
   const tests = useLiveQuery(() => db.retention.orderBy('at').toArray(), []);
   const [session, setSession] = useState<{ mode: Mode; items: Item[] } | null>(null);
-  const [quickLevel, setQuickLevel] = useState<Level>('');
+  const [quickGrade, setQuickGrade] = useState('');
 
   if (!athletes || !cards || !reviews || !confusions || !tests) return null;
 
@@ -54,7 +56,7 @@ export function Trainer() {
     let items: Item[] = [];
     if (mode === 'daily') items = buildQueue(activeCards, new Date()).map((c) => ({ athleteId: c.athleteId, direction: c.direction }));
     if (mode === 'learn') items = unlearned.slice(0, LEARN_BATCH).map((a) => ({ athleteId: a.id, direction: 'f2n' }));
-    if (mode === 'quick') items = shuffle(athletes.filter((a) => !quickLevel || a.level === quickLevel)).map((a) => ({ athleteId: a.id, direction: 'f2n' }));
+    if (mode === 'quick') items = shuffle(athletes.filter((a) => !quickGrade || String(gradeFromGradYear(a.gradYear)) === quickGrade)).map((a) => ({ athleteId: a.id, direction: 'f2n' }));
     if (mode === 'test') items = shuffle(athletes.filter((a) => learnedIds.has(a.id))).map((a) => ({ athleteId: a.id, direction: 'f2n' }));
     setSession({ mode, items });
   }
@@ -81,11 +83,12 @@ export function Trainer() {
               {due.length ? `Daily review (up to 5 minutes)` : 'No reviews due right now'}
             </button>
             <button className="btn big" disabled={!unlearned.length} onClick={() => start('learn')}>
-              {unlearned.length ? `Learn ${Math.min(LEARN_BATCH, unlearned.length)} new athletes (${unlearned.length} left)` : 'Everyone is learned'}
+              {unlearned.length ? `Learn ${Math.min(LEARN_BATCH, unlearned.length)} new players (${unlearned.length} left)` : 'Everyone is learned'}
             </button>
             <div className="row">
-              <select value={quickLevel} onChange={(e) => setQuickLevel(e.target.value as Level)} aria-label="Level for quick review">
-                <option value="">All levels</option><option>Varsity</option><option>JV</option><option>Freshman</option>
+              <select value={quickGrade} onChange={(e) => setQuickGrade(e.target.value)} aria-label="Grade for quick review">
+                <option value="">All grades</option>
+                {GRADES.map(([n, label]) => <option key={n} value={n}>{label}</option>)}
               </select>
               <button className="btn" onClick={() => start('quick')}>Pre-practice quick review</button>
             </div>
@@ -101,9 +104,9 @@ export function Trainer() {
                 const [x, y] = key.split('|').map((i) => byId.get(i)!);
                 return (
                   <div key={key} className="pair">
-                    <div className="stack center"><Photo athlete={x} size={72} /><span>{displayName(x)}</span><span className="hint">{x.faceCue}</span></div>
+                    <div className="stack center"><Photo athlete={x} size={72} /><span>{displayName(x)}</span><span className="hint">{aidFor(x)}</span></div>
                     <span className="hint">{n}x</span>
-                    <div className="stack center"><Photo athlete={y} size={72} /><span>{displayName(y)}</span><span className="hint">{y.faceCue}</span></div>
+                    <div className="stack center"><Photo athlete={y} size={72} /><span>{displayName(y)}</span><span className="hint">{aidFor(y)}</span></div>
                   </div>
                 );
               })}
@@ -268,17 +271,9 @@ function Session({ mode, items: initial, athletes, cards, confusions, onExit }: 
         <div className="stack center">
           <Photo athlete={athlete} size={240} />
           <h1>{displayName(athlete)}</h1>
-          {athlete.pronunciation && <p className="hint">Say it: {athlete.pronunciation}</p>}
-          <button className="btn ghost" onClick={() => speakName(athlete)}>Hear it</button>
           <div className="panel private">
-            {athlete.faceCue || athlete.mnemonic ? (
-              <>
-                {athlete.faceCue && <p><strong>Feature:</strong> {athlete.faceCue}</p>}
-                {athlete.mnemonic && <p><strong>Picture:</strong> {athlete.mnemonic}</p>}
-              </>
-            ) : (
-              <p className="hint">Pick one distinctive feature, turn the name into a picture, and imagine the picture on that feature. <a href={`#/athlete/${athlete.id}`}>Write it down on his profile</a>.</p>
-            )}
+            <p><strong>Memory aid:</strong> {aidFor(athlete) || 'None yet. Add one on his profile.'}</p>
+            {athlete.faceCue && <p><strong>Notice:</strong> {athlete.faceCue}</p>}
           </div>
           <button className="btn primary big" onClick={() => setPhase('ask')}>Test me</button>
         </div>
@@ -318,7 +313,6 @@ function Session({ mode, items: initial, athletes, cards, confusions, onExit }: 
       {phase === 'ask' && item.direction === 'n2f' && (
         <div className="stack center">
           <h1>{displayName(athlete)}</h1>
-          <button className="btn ghost" onClick={() => speakName(athlete)}>Hear it</button>
           <div className="choices">
             {choices.map((c) => (
               <button key={c.id} className="choice" onClick={() => void record(c.id === athlete.id, c.id === athlete.id ? null : c)} aria-label={`Choice ${choices.indexOf(c) + 1}`}>
@@ -336,12 +330,11 @@ function Session({ mode, items: initial, athletes, cards, confusions, onExit }: 
           <h1>{displayName(athlete)}</h1>
           {!result.correct && result.answered && (
             <div className="pair">
-              <div className="stack center"><Photo athlete={result.answered} size={72} /><span>That is {firstName(result.answered)}</span><span className="hint">{result.answered.faceCue}</span></div>
+              <div className="stack center"><Photo athlete={result.answered} size={72} /><span>That is {firstName(result.answered)}</span><span className="hint">{aidFor(result.answered)}</span></div>
             </div>
           )}
-          {(athlete.faceCue || athlete.mnemonic) && <p className="hint">{[athlete.faceCue, athlete.mnemonic].filter(Boolean).join('. ')}</p>}
+          <p className="hint">{[aidFor(athlete), athlete.faceCue].filter(Boolean).join(' ')}</p>
           <p className="hint">{(result.ms / 1000).toFixed(1)} s</p>
-          <button className="btn ghost" onClick={() => speakName(athlete)}>Hear it</button>
           <button className="btn primary big" onClick={() => void next()} autoFocus>Next</button>
         </div>
       )}
