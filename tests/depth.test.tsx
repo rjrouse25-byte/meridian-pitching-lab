@@ -144,6 +144,7 @@ describe('depth chart screen', () => {
     await user.click(screen.getByRole('button', { name: 'Fewer games, Freshman busiest 4 days' }));
     await waitFor(async () => expect((await db.depth.get('main'))!.teams.Freshman.starters).toHaveLength(3));
 
+    expect(await screen.findByRole('button', { name: /^Varsity SP1: Diego Ramirez/ })).toBeTruthy();
     // Redo puts everyone back on, and undo restores the coach's board.
     await user.click(screen.getByRole('button', { name: 'Redo draft' }));
     await user.click(await screen.findByRole('button', { name: 'Undo' }));
