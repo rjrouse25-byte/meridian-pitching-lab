@@ -14,6 +14,8 @@ import {
   places,
   rankChange,
   rankOverall,
+  topChange,
+  topInfo,
   sessionPoints,
   weekOf,
   windows,
@@ -98,7 +100,9 @@ describe('progress math', () => {
     expect(p.veloEffort).toBe('Moderate');
     expect(p.veloPoints).toHaveLength(6);
     expect(p.velo.direction).toBe('up');
+    expect(p.velo.recent).toBe(70); // top, not average
     expect(p.velo.diff).toBe(3);
+    expect(p.veloAvg).toBeCloseTo(69.5, 1);
     expect(p.armPoints).toHaveLength(5);
     expect(p.painReports).toBe(1);
     expect(p.arm.recent).not.toBeNull();
@@ -137,6 +141,14 @@ describe('progress math', () => {
       [B, 1, 3, 2],
       [A, 3, 1, 2],
     ].sort((x, y) => (x[3] as number) - (y[3] as number) || (x[1] as number) - (y[1] as number)));
+  });
+
+  it('flags a top reading that stands apart and only calls top changes past 2 mph', () => {
+    expect(topInfo([70, 71, 75])).toEqual({ top: 75, next: 71, check: true });
+    expect(topInfo([70, 71, 72])).toEqual({ top: 72, next: 71, check: false });
+    expect(topChange([71, 72], [70, 70.5], true).direction).toBe('flat');
+    expect(topChange([74], [71], true)).toMatchObject({ direction: 'up', diff: 3 });
+    expect(topChange([68], [71], true).direction).toBe('down');
   });
 
   it('weeks start on Monday', () => {
@@ -188,11 +200,11 @@ describe('progress pages', () => {
     const user = userEvent.setup();
     await user.click(within(best).getAllByRole('button')[0]);
     // His own page: the day-by-day Bullpens table plus the over-time charts.
-    expect(await screen.findByRole('heading', { name: 'Fastball velocity' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Top fastball' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Day by day' })).toBeTruthy();
     expect(screen.getByText(/Only Moderate effort days are shown/)).toBeTruthy();
-    expect(screen.getByText(/Last 2 bullpens: 70.5 mph/)).toBeTruthy();
-    expect(screen.getByRole('img', { name: 'Top and average fastball velocity by bullpen' })).toBeTruthy();
+    expect(screen.getByText(/Top in the last 2 bullpens: 71 mph \(best of 20\) against 67 in the 2 before, \+4 mph\./)).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Top and average fastball by bullpen' })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Zone and target percent by bullpen' })).toBeTruthy();
   });
 
@@ -210,6 +222,6 @@ describe('progress pages', () => {
     const athletes = [A, B].map((id) => ({ id, level: 'Varsity', gradYear: null }) as never);
     const g = groupSummary('all', 'Whole staff', athletes, map);
     expect(g.fbMphPitchers).toBe(2);
-    expect(g.fbMph).toBe(65.5);
+    expect(g.fbMph).toBe(66); // tops 61 and 71
   });
 });

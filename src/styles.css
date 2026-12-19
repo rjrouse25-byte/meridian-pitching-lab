@@ -298,3 +298,4 @@ a.btn { text-decoration: none; }
 .stats .tile { font: inherit; color: var(--fg); text-align: left; cursor: pointer; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 2px; }
 .stats .tile strong { font-size: 18px; }
 .stats .tile span { font-size: 13px; color: var(--muted); }
+.stats .tile .check, .check { color: var(--warn); font-weight: 600; }
