@@ -256,3 +256,6 @@ a.btn { text-decoration: none; }
 .arm-history { width: 100%; }
 .armbar { display: inline-block; height: 8px; background: var(--maize); border-radius: 4px; vertical-align: middle; margin-left: 6px; }
 .helper-app { padding-bottom: calc(env(safe-area-inset-bottom) + 24px); }
+.sync-line { font-size: 14px; font-weight: 600; border-radius: 10px; padding: 8px 10px; margin: 0 0 10px; }
+.sync-line.ok { background: #e7f4ec; color: var(--ok); }
+.sync-line.wait { background: var(--private); color: var(--warn); }
