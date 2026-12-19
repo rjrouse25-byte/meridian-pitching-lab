@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { db, displayName } from '../db';
 import { Photo, navigate } from '../components/common';
-import { gradeLabel } from '../lib/grade';
+import { gradeFromGradYear, gradeLabel } from '../lib/grade';
 import { boiseDate, prettyDate } from '../lib/bullpen';
 import { pitcherProgress, rankOverall, type PitcherProgress } from '../lib/progress';
 import {
@@ -12,7 +12,11 @@ import {
   chartText,
   clearSpot,
   counts,
+  draftChart,
   emptyChart,
+  neededSpots,
+  normalize,
+  setGames,
   findSpot,
   moveSpot,
   placeAt,
@@ -41,20 +45,35 @@ function useBoard() {
     // Best overall order first, then pitchers without enough bullpen data, A to Z.
     athletes.sort((x, y) => (place.get(x.id) ?? Infinity) - (place.get(y.id) ?? Infinity)
       || x.lastName.localeCompare(y.lastName) || x.firstName.localeCompare(y.firstName));
-    const chart = withoutMissing(saved ?? emptyChart(), new Set(athletes.map((a) => a.id)));
-    return { athletes, progress, place, chart };
+    // First visit: the board opens with a first draft already filled in.
+    const fresh = !saved;
+    const chart = fresh ? draftChart(emptyChart(), draftInput(athletes, progress, place)) : withoutMissing(normalize(saved), new Set(athletes.map((a) => a.id)));
+    return { athletes, progress, place, chart, fresh };
   }, []);
 }
 
 type Picking = { spot: Spot } | { athleteId: string } | null;
 
+function draftInput(athletes: Athlete[], progress: Map<string, PitcherProgress>, place: Map<string, number>) {
+  return athletes.map((a) => ({
+    id: a.id,
+    grade: gradeFromGradYear(a.gradYear),
+    place: place.get(a.id) ?? null,
+    topMph: progress.get(a.id)?.topMph ?? null,
+    name: `${a.lastName} ${a.firstName}`,
+  }));
+}
+
 export function DepthChart() {
   const data = useBoard();
   const [picking, setPicking] = useState<Picking>(null);
   const [copied, setCopied] = useState('');
-  useEffect(() => { window.scrollTo?.(0, 0); }, [picking]);
+  const [undo, setUndo] = useState<Chart | null>(null);
+  useEffect(() => { try { window.scrollTo(0, 0); } catch { /* not in tests */ } }, [picking]);
+  useEffect(() => { if (data?.fresh) void db.depth.put(data.chart); }, [data]);
   if (!data) return null;
   const { athletes, progress, place, chart } = data;
+  const redraft = () => { setUndo(chart); save(draftChart(chart, draftInput(athletes, progress, place))); };
   const byId = new Map(athletes.map((a) => [a.id, a]));
   const save = (next: Chart) => { void db.depth.put(next); };
   const { spots, filled } = counts(chart);
@@ -90,14 +109,30 @@ export function DepthChart() {
         <button className="btn small" onClick={() => navigate('/progress')}>Stats</button>
       </header>
       <p className="draft-note">
-        Projected. You place every pitcher, and roles stay open to change as they develop.
+        {chart.draftedAt ? `First draft from bullpen numbers and grade, made ${prettyDate(chart.draftedAt.slice(0, 10))}. ` : 'Projected. '}
+        Every spot is yours to change, and roles stay open as pitchers develop.
         {charted < athletes.length && ` ${charted} of ${athletes.length} pitchers have a charted bullpen so far, so most spots are still a guess.`}
       </p>
+      <div className="row">
+        <button className="btn small" onClick={redraft}>Redo first draft</button>
+        {undo && <button className="btn small ghost" onClick={() => { save(undo); setUndo(null); }}>Undo redo</button>}
+      </div>
       <p className="count">{filled} of {spots} spots filled · {unplaced.length} pitcher{unplaced.length === 1 ? '' : 's'} not placed</p>
 
       {DEPTH_TEAMS.map((team) => (
         <section key={team} className="panel depth-team">
-          <h2>{team}</h2>
+          <div className="depth-role-head">
+            <h2>{team}</h2>
+            <div className="stepper" role="group" aria-label={`${team} games a week`}>
+              <span className="hint">Games a week</span>
+              <button className="btn small" aria-label={`Fewer ${team} games`} disabled={chart.games[team] <= 0}
+                onClick={() => save(setGames(chart, team, chart.games[team] - 1))}>−</button>
+              <strong>{chart.games[team]}</strong>
+              <button className="btn small" aria-label={`More ${team} games`} disabled={chart.games[team] >= 7}
+                onClick={() => save(setGames(chart, team, chart.games[team] + 1))}>+</button>
+            </div>
+          </div>
+          <p className="hint">{needLine(chart.games[team])}</p>
           {DEPTH_ROLES.map(([role, label, short]) => {
             const list = chart.teams[team][role];
             return (
@@ -169,9 +204,21 @@ export function DepthChart() {
         <button className="btn" onClick={() => window.print()}>Print</button>
       </div>
       {copied && <p className="hint" role="status">{copied}</p>}
+      <details className="hint">
+        <summary>How the counts and the draft are set</summary>
+        <p>Starters: one per game in a week, plus a spare at 3 or more games for rainout doubleheaders. Under the 2027 IDHSAA rest chart a start of 50 or more pitches costs 2 to 3 full days off (varsity before April 2: 50 to 70 pitches 2 days, 71 to 88 3 days; JV and freshman: 29 to 49 2 days, 50 to 70 3 days), so one starter can't take two games in a 3-game week.</p>
+        <p>Relievers: about two per game, each kept under the no-rest line (28 pitches before April 2) so he can go two days running but never three. Two outings a week each means one reliever per game, at least two. Closer: one per level.</p>
+        <p>Draft: pitchers with a Best overall place fill varsity first, then JV, then freshman. The best-placed are starters, the hardest remaining fastball closes, the rest relieve. Pitchers without enough bullpen data go by grade: juniors and seniors toward varsity, sophomores JV, freshmen the freshman team, which only takes freshmen. Nobody is left off: a full level gets another reliever spot.</p>
+      </details>
       <p className="hint">Numbers are recent bullpens only: top fastball at the effort shown and Target % with how many pitches they rest on. Arm check-ins never appear here.</p>
     </div>
   );
+}
+
+function needLine(games: number): string {
+  const n = neededSpots(games);
+  if (!games) return 'No games set.';
+  return `${games} games a week needs ${n.starters} starters, ${n.closers} closer and ${n.relievers} relievers.`;
 }
 
 /** Grade, hand and the recent bullpen numbers with their counts. */

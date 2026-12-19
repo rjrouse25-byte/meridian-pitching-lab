@@ -5,14 +5,48 @@ import { App } from '../src/App';
 import { db } from '../src/db';
 import { clearAll, deleteAthlete, exportAll, importAll } from '../src/lib/backup';
 import { seedFictional } from '../src/lib/seed';
-import { chartText, clearSpot, counts, emptyChart, findSpot, moveSpot, placeAt, setCount, withoutMissing } from '../src/lib/depth';
+import { chartText, clearSpot, counts, draftChart, emptyChart, findSpot, moveSpot, neededSpots, normalize, placeAt, setCount, setGames, withoutMissing, type DraftPitcher } from '../src/lib/depth';
 
 describe('depth chart logic', () => {
-  it('starts with 4 + 4 varsity, 3 + 3 JV and 3 + 3 freshman open spots', () => {
+  it('sizes each level from games a week', () => {
+    expect(neededSpots(3)).toEqual({ starters: 4, relievers: 3, closers: 1 });
+    expect(neededSpots(2)).toEqual({ starters: 2, relievers: 2, closers: 1 });
+    expect(neededSpots(4)).toEqual({ starters: 5, relievers: 4, closers: 1 });
+    expect(neededSpots(0)).toEqual({ starters: 0, relievers: 0, closers: 0 });
     const c = emptyChart();
-    expect(counts(c)).toEqual({ spots: 20, filled: 0 });
-    expect(c.teams.Varsity.starters).toHaveLength(4);
-    expect(c.teams.Freshman.relievers).toHaveLength(3);
+    expect(counts(c)).toEqual({ spots: 21, filled: 0 });
+    expect(c.teams.Freshman.starters).toHaveLength(2);
+    const more = setGames(c, 'Freshman', 3);
+    expect(more.teams.Freshman.starters).toHaveLength(4);
+    expect(more.games.Freshman).toBe(3);
+  });
+
+  it('reads an older saved chart without closers', () => {
+    const old = { id: 'main', teams: { Varsity: { starters: ['a'], relievers: [] }, JV: { starters: [], relievers: [] }, Freshman: { starters: [], relievers: [] } }, updatedAt: '' } as never;
+    const c = normalize(old);
+    expect(c.teams.Varsity.closers).toEqual([]);
+    expect(c.games.Varsity).toBe(3);
+    expect(findSpot(old, 'a')).toEqual({ team: 'Varsity', role: 'starters', index: 0 });
+  });
+
+  it('drafts everyone: ranked fill varsity first, hardest leftover closes, freshman team takes only freshmen, nobody left off', () => {
+    const P = (id: string, grade: number, place: number | null, topMph: number | null): DraftPitcher => ({ id, grade, place, topMph, name: id });
+    const ranked = Array.from({ length: 10 }, (_, i) => P(`r${i + 1}`, i % 2 ? 11 : 10, i + 1, 80 - i));
+    ranked[6].topMph = 90; // r7 throws hardest of the leftovers
+    const unranked = [P('sen', 12, null, null), P('fr1', 9, null, null), P('fr2', 9, null, null), P('soph', 10, null, null)];
+    const c = draftChart(emptyChart(), [...unranked, ...ranked]);
+    expect(c.teams.Varsity.starters).toEqual(['r1', 'r2', 'r3', 'r4']);
+    expect(c.teams.Varsity.closers).toEqual(['r7']);
+    expect(c.teams.Varsity.relievers).toEqual(['r5', 'r6', 'r8']);
+    expect(c.teams.JV.starters.slice(0, 2)).toEqual(['r9', 'r10']);
+    expect(c.teams.Freshman.starters).toEqual(['fr1', 'fr2']);
+    for (const p of [...ranked, ...unranked]) expect(findSpot(c, p.id)).not.toBeNull();
+    expect(c.draftedAt).toBeTruthy();
+    // A sophomore never lands on the freshman team, even when JV and varsity are full: JV grows a spot.
+    const many = Array.from({ length: 20 }, (_, i) => P(`s${i}`, 10, null, null));
+    const d = draftChart(emptyChart(), many);
+    expect(d.teams.Freshman.starters.filter(Boolean)).toHaveLength(0);
+    for (const p of many) expect(findSpot(d, p.id)).not.toBeNull();
   });
 
   it('holds a pitcher in one spot only: moving him opens his old spot, a filled spot swaps', () => {
@@ -36,6 +70,7 @@ describe('depth chart logic', () => {
   it('moves up and down, clears, and shrinks open spots before filled ones', () => {
     let c = placeAt(emptyChart(), { team: 'Varsity', role: 'starters', index: 0 }, 'a');
     c = placeAt(c, { team: 'Varsity', role: 'starters', index: 2 }, 'b');
+    expect(c.teams.Varsity.closers).toHaveLength(1);
     c = moveSpot(c, { team: 'Varsity', role: 'starters', index: 2 }, -1);
     expect(c.teams.Varsity.starters).toEqual(['a', 'b', '', '']);
     c = setCount(c, 'Varsity', 'starters', 1);
@@ -55,7 +90,8 @@ describe('depth chart logic', () => {
   it('writes plain text with names and open spots only', () => {
     const c = placeAt(emptyChart(), { team: 'Varsity', role: 'starters', index: 0 }, 'a');
     const text = chartText(c, () => 'Mason Brooks', 'Dec 19');
-    expect(text).toContain('VARSITY');
+    expect(text).toContain('VARSITY (3 games a week)');
+    expect(text).toContain('CL1  open');
     expect(text).toContain('SP1  Mason Brooks');
     expect(text).toContain('RP1  open');
   });
@@ -69,41 +105,44 @@ describe('depth chart screen', () => {
   });
   afterEach(() => cleanup());
 
-  it('opens from Stats, places a pitcher, moves him, and keeps it after a backup', async () => {
+  it('opens from Stats with a first draft that has every pitcher, then lets the coach change it', async () => {
     window.location.hash = '#/progress';
     const user = userEvent.setup();
     render(<App />);
     await user.click(await screen.findByRole('button', { name: 'Depth chart' }));
-    expect(await screen.findByText(/Projected. You place every pitcher/)).toBeTruthy();
-    expect(screen.getByText('0 of 20 spots filled · 12 pitchers not placed')).toBeTruthy();
+    expect(await screen.findByText(/First draft from bullpen numbers and grade/)).toBeTruthy();
+    expect(await screen.findByText('12 of 21 spots filled · 0 pitchers not placed')).toBeTruthy();
+    const saved = await waitFor(async () => { const c = await db.depth.get('main'); expect(c).toBeTruthy(); return c!; });
+    // Seniors and juniors toward varsity, sophomores JV, freshmen the freshman team.
+    expect(findSpot(saved, 'demo-mason-brooks')!.team).toBe('Varsity');
+    expect(findSpot(saved, 'demo-diego-ramirez')!.team).toBe('JV');
+    expect(findSpot(saved, 'demo-ethan-cho')!.team).toBe('Freshman');
+    expect(screen.getAllByText('3 games a week needs 4 starters, 1 closer and 3 relievers.')).toHaveLength(2);
 
-    // Varsity SP1 is the first open spot.
+    // Clear Varsity SP1, then put Diego there from the not-placed list.
+    const first = saved.teams.Varsity.starters[0];
+    await user.click(screen.getAllByRole('button', { name: /^Varsity SP1: .*Change$/ })[0]);
+    await user.click(await screen.findByRole('button', { name: 'Leave this spot open' }));
+    await waitFor(async () => expect((await db.depth.get('main'))!.teams.Varsity.starters[0]).toBe(''));
+    expect(await screen.findByText(/1 pitcher not placed/)).toBeTruthy();
     await user.click(screen.getAllByRole('button', { name: 'Choose pitcher' })[0]);
-    expect(await screen.findByRole('heading', { name: 'Varsity SP1' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: /Mason Brooks/ }));
-    expect(await screen.findByText('1 of 20 spots filled · 11 pitchers not placed')).toBeTruthy();
-    expect(screen.getAllByText(/no bullpen charted yet/).length).toBe(12);
-    expect((await db.depth.get('main'))!.teams.Varsity.starters[0]).toBe('demo-mason-brooks');
+    await user.click(await screen.findByRole('button', { name: /Diego Ramirez/ }));
+    await waitFor(async () => expect((await db.depth.get('main'))!.teams.Varsity.starters[0]).toBe('demo-diego-ramirez'));
+    expect(first).not.toBe('demo-diego-ramirez');
 
-    await user.click(screen.getByRole('button', { name: 'Move Mason Brooks down' }));
-    await waitFor(async () => expect((await db.depth.get('main'))!.teams.Varsity.starters[1]).toBe('demo-mason-brooks'));
+    // Fewer freshman games: fewer spots.
+    await user.click(screen.getByRole('button', { name: 'Fewer Freshman games' }));
+    await waitFor(async () => expect((await db.depth.get('main'))!.teams.Freshman.starters).toHaveLength(1));
 
-    // Place from the not-placed list: Jack into Varsity SP1.
-    const notPlaced = screen.getByRole('heading', { name: /Not placed/ }).closest('section')!;
-    await user.click(within(notPlaced).getByRole('button', { name: /Jack Thornton/ }));
-    const varsity = (await screen.findByRole('heading', { name: 'Varsity' })).closest('section')!;
-    await user.click(within(varsity as HTMLElement).getByRole('button', { name: 'SP1 open' }));
-    await waitFor(async () => expect((await db.depth.get('main'))!.teams.Varsity.starters[0]).toBe('demo-jack-thornton'));
-
-    // One fewer varsity reliever.
-    await user.click(screen.getByRole('button', { name: 'Fewer Varsity relievers' }));
-    await waitFor(async () => expect((await db.depth.get('main'))!.teams.Varsity.relievers).toHaveLength(3));
+    // Redo puts everyone back on, and undo restores the coach's board.
+    await user.click(screen.getByRole('button', { name: 'Redo first draft' }));
+    await user.click(await screen.findByRole('button', { name: 'Undo redo' }));
+    await waitFor(async () => expect((await db.depth.get('main'))!.teams.Varsity.starters[0]).toBe('demo-diego-ramirez'));
 
     const json = await exportAll(db);
     await importAll(db, json);
-    expect((await db.depth.get('main'))!.teams.Varsity.starters[0]).toBe('demo-jack-thornton');
-
-    await deleteAthlete(db, 'demo-jack-thornton');
+    expect((await db.depth.get('main'))!.teams.Varsity.starters[0]).toBe('demo-diego-ramirez');
+    await deleteAthlete(db, 'demo-diego-ramirez');
     expect((await db.depth.get('main'))!.teams.Varsity.starters[0]).toBe('');
   });
 

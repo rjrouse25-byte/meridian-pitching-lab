@@ -2,11 +2,12 @@
 // Plain functions so the board can be tested without a screen.
 
 export type DepthTeam = 'Varsity' | 'JV' | 'Freshman';
-export type DepthRole = 'starters' | 'relievers';
+export type DepthRole = 'starters' | 'relievers' | 'closers';
 
 export const DEPTH_TEAMS: DepthTeam[] = ['Varsity', 'JV', 'Freshman'];
 export const DEPTH_ROLES: Array<[DepthRole, string, string]> = [
   ['starters', 'Starters', 'SP'],
+  ['closers', 'Closer', 'CL'],
   ['relievers', 'Relievers', 'RP'],
 ];
 export const MAX_SPOTS = 12;
@@ -17,31 +18,134 @@ export type TeamSpots = Record<DepthRole, string[]>;
 export interface DepthChart {
   id: string; // 'main'
   teams: Record<DepthTeam, TeamSpots>;
+  games: Record<DepthTeam, number>; // games in a usual week, which sets how many arms each level needs
+  draftedAt?: string | null; // when the app last filled in a first draft
   updatedAt: string;
 }
 
-// Starting counts only. About 20 pitchers: 4 + 4 varsity, 3 + 3 JV, 3 + 3 freshman. The coach changes them.
-const DEFAULT_COUNTS: Record<DepthTeam, [number, number]> = { Varsity: [4, 4], JV: [3, 3], Freshman: [3, 3] };
+// Games in a usual week until the coach enters the 2027 schedule. Changed on the board.
+export const DEFAULT_GAMES: Record<DepthTeam, number> = { Varsity: 3, JV: 3, Freshman: 2 };
 
-export function emptyChart(now = new Date().toISOString()): DepthChart {
+/**
+ * How many arms a level needs, from games per week and the IDHSAA rest chart (2027 rules, checked Dec 19, 2026).
+ * Starters: one per game. A start of 50 or more pitches costs 2 to 3 full days of rest, so with three games in a
+ * week no starter can take two of them. One spare starter at 3 or more games, for rainout doubleheaders.
+ * Relievers: about 2 per game (starter limits early season: varsity rest jumps at 71, sub-varsity tops out at 70),
+ * each kept under the 0-rest line (28 early, 35 or 25 later) so he can go two days running but never three. Two
+ * outings a week each means relievers = games per week, at least 2. Closer: one per level.
+ */
+export function neededSpots(games: number): Record<DepthRole, number> {
+  const g = Math.max(0, Math.min(7, Math.round(games)));
+  if (g === 0) return { starters: 0, relievers: 0, closers: 0 };
+  return { starters: g + (g >= 3 ? 1 : 0), relievers: Math.max(2, g), closers: 1 };
+}
+
+export function emptyChart(now = new Date().toISOString(), games: Record<DepthTeam, number> = DEFAULT_GAMES): DepthChart {
   const teams = {} as Record<DepthTeam, TeamSpots>;
   for (const t of DEPTH_TEAMS) {
-    const [s, r] = DEFAULT_COUNTS[t];
-    teams[t] = { starters: Array(s).fill(''), relievers: Array(r).fill('') };
+    const n = neededSpots(games[t]);
+    teams[t] = { starters: Array(n.starters).fill(''), closers: Array(n.closers).fill(''), relievers: Array(n.relievers).fill('') };
   }
-  return { id: 'main', teams, updatedAt: now };
+  return { id: 'main', teams, games: { ...games }, draftedAt: null, updatedAt: now };
+}
+
+/** Fills in anything an older saved chart did not have. */
+export function normalize(c: DepthChart): DepthChart {
+  const teams = {} as Record<DepthTeam, TeamSpots>;
+  for (const t of DEPTH_TEAMS) {
+    const s = c.teams?.[t] ?? ({} as Partial<TeamSpots>);
+    teams[t] = { starters: [...(s.starters ?? [])], closers: [...(s.closers ?? [])], relievers: [...(s.relievers ?? [])] };
+  }
+  return { ...c, teams, games: { ...DEFAULT_GAMES, ...(c.games ?? {}) } };
 }
 
 function copy(c: DepthChart): DepthChart {
+  return { ...normalize(c), updatedAt: new Date().toISOString() };
+}
+
+/** Sets games per week for a level and resizes its lists to what that needs. */
+export function setGames(c: DepthChart, team: DepthTeam, games: number): DepthChart {
+  let next = copy(c);
+  next.games[team] = Math.max(0, Math.min(7, Math.round(games)));
+  const n = neededSpots(next.games[team]);
+  for (const [r] of DEPTH_ROLES) next = setCount(next, team, r, n[r]);
+  return next;
+}
+
+// ---------------------------------------------------------------------------
+// First draft. The coach changes any of it.
+
+export interface DraftPitcher {
+  id: string;
+  grade: number | null; // 9 to 12
+  place: number | null; // Best overall place, null without enough bullpen data
+  topMph: number | null;
+  name: string; // for a steady order when nothing else separates them
+}
+
+/** Which levels a grade may fill, best first. Freshman team is 9th graders only. */
+function levelsFor(grade: number | null): DepthTeam[] {
+  if (grade === 9) return ['Varsity', 'JV', 'Freshman'];
+  return ['Varsity', 'JV'];
+}
+
+/**
+ * Places every pitcher. Ranked pitchers (Best overall) fill varsity first, then JV, then the freshman team.
+ * Pitchers without enough bullpen data follow by grade: juniors and seniors toward varsity, sophomores JV,
+ * freshmen the freshman team. Inside a level, the best-ranked are starters, the hardest remaining thrower closes,
+ * the rest relieve. Nobody is left off: if every allowed spot is full, his level gets another reliever spot.
+ */
+export function draftChart(base: DepthChart, pitchers: readonly DraftPitcher[], now = new Date().toISOString()): DepthChart {
+  const c = normalize(base);
+  const ranked = pitchers.filter((p) => p.place !== null).sort((a, b) => a.place! - b.place!);
+  const unranked = pitchers.filter((p) => p.place === null)
+    .sort((a, b) => (b.grade ?? 0) - (a.grade ?? 0) || (b.topMph ?? 0) - (a.topMph ?? 0) || a.name.localeCompare(b.name));
+  const size = (t: DepthTeam) => c.teams[t].starters.length + c.teams[t].closers.length + c.teams[t].relievers.length;
+  const members: Record<DepthTeam, DraftPitcher[]> = { Varsity: [], JV: [], Freshman: [] };
+  const add = (p: DraftPitcher, order: DepthTeam[]) => {
+    const allowed = levelsFor(p.grade);
+    const open = order.filter((t) => allowed.includes(t)).find((t) => members[t].length < size(t));
+    const t = open ?? order.filter((x) => allowed.includes(x)).at(-1)!;
+    members[t].push(p);
+  };
+  for (const p of ranked) add(p, ['Varsity', 'JV', 'Freshman']);
+  for (const p of unranked) {
+    const g = p.grade ?? 10;
+    add(p, g >= 11 ? ['Varsity', 'JV'] : g === 10 ? ['JV', 'Varsity'] : ['Freshman', 'JV', 'Varsity']);
+  }
   const teams = {} as Record<DepthTeam, TeamSpots>;
-  for (const t of DEPTH_TEAMS) teams[t] = { starters: [...c.teams[t].starters], relievers: [...c.teams[t].relievers] };
-  return { ...c, teams, updatedAt: new Date().toISOString() };
+  for (const t of DEPTH_TEAMS) {
+    const list = [...members[t]]; // ranked first, in place order, then unranked
+    const nS = c.teams[t].starters.length;
+    const nC = c.teams[t].closers.length;
+    const starters = list.splice(0, Math.min(nS, list.filter((p) => p.place !== null).length || 0));
+    // Closer: hardest top fastball among the rest who have one.
+    const closers: DraftPitcher[] = [];
+    for (let i = 0; i < nC; i++) {
+      const withVelo = list.filter((p) => p.topMph !== null).sort((a, b) => b.topMph! - a.topMph!);
+      if (!withVelo.length) break;
+      closers.push(withVelo[0]);
+      list.splice(list.indexOf(withVelo[0]), 1);
+    }
+    // Open starter spots take whoever is left first, then closer, then relievers.
+    while (starters.length < nS && list.length) starters.push(list.shift()!);
+    while (closers.length < nC && list.length) closers.push(list.shift()!);
+    const pad = (ids: string[], n: number) => [...ids, ...Array(Math.max(0, n - ids.length)).fill('')];
+    const relievers = list.map((p) => p.id);
+    teams[t] = {
+      starters: pad(starters.map((p) => p.id), nS),
+      closers: pad(closers.map((p) => p.id), nC),
+      relievers: pad(relievers, c.teams[t].relievers.length),
+    };
+  }
+  return { ...c, teams, draftedAt: now, updatedAt: now };
 }
 
 export interface Spot { team: DepthTeam; role: DepthRole; index: number }
 
 export function findSpot(c: DepthChart, athleteId: string): Spot | null {
   if (!athleteId) return null;
+  c = normalize(c);
   for (const team of DEPTH_TEAMS) for (const [role] of DEPTH_ROLES) {
     const index = c.teams[team][role].indexOf(athleteId);
     if (index >= 0) return { team, role, index };
@@ -114,6 +218,7 @@ export function withoutMissing(c: DepthChart, activeIds: ReadonlySet<string>): D
 }
 
 export function counts(c: DepthChart): { spots: number; filled: number } {
+  c = normalize(c);
   let spots = 0;
   let filled = 0;
   for (const t of DEPTH_TEAMS) for (const [r] of DEPTH_ROLES) {
@@ -125,9 +230,10 @@ export function counts(c: DepthChart): { spots: number; filled: number } {
 
 /** Plain text for sending to the other coaches. Names only: no arm or health information. */
 export function chartText(c: DepthChart, name: (id: string) => string, date: string): string {
+  c = normalize(c);
   const lines = [`Pitching depth chart (projected, ${date})`];
   for (const t of DEPTH_TEAMS) {
-    lines.push('', t.toUpperCase());
+    lines.push('', `${t.toUpperCase()} (${c.games[t]} games a week)`);
     for (const [r, label, short] of DEPTH_ROLES) {
       const list = c.teams[t][r];
       if (!list.length) continue;
