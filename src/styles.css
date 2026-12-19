@@ -274,3 +274,8 @@ a.btn { text-decoration: none; }
 .ptile { display: flex; flex-direction: column; align-items: center; gap: 4px; font: inherit; font-size: 16px; font-weight: 700; color: var(--fg); background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 8px 4px; cursor: pointer; text-align: center; }
 .ptile.on { border-color: var(--navy); }
 .chart-cta { width: 100%; margin-bottom: 12px; }
+
+.mph-box { margin: 10px 0; }
+.mph-box .row { gap: 8px; flex-wrap: nowrap; }
+.mph-box .mph { margin-bottom: 0; }
+.mph-box.after .mph { border-color: var(--maize); border-width: 2px; }

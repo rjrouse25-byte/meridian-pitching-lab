@@ -77,6 +77,9 @@ describe('helper cards', () => {
     await user.click(screen.getByRole('button', { name: 'Mason B.' }));
     expect(await screen.findByRole('heading', { name: 'Mason B.' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'T Target' }));
+    await user.type(screen.getByLabelText('Radar mph for this pitch'), '71');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(loadCards()[0].pitches[0].mph).toBe(71);
     await user.click(screen.getByRole('button', { name: '+ Pitcher' }));
     await user.click(screen.getByRole('button', { name: 'Jack T.' }));
     await user.click(await screen.findByRole('button', { name: 'O Out' }));

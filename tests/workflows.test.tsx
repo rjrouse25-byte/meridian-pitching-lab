@@ -193,6 +193,12 @@ describe('practice bullpen', () => {
     await screen.findByText(/Saved #2/);
     expect(await screen.findByRole('tab', { name: /Mason Brooks.*2\/12/ })).toBeTruthy();
 
+    // Call first, mph after: the box now belongs to pitch 2.
+    expect(screen.getByText('mph for pitch 2 (just saved)')).toBeTruthy();
+    await user.type(screen.getByLabelText('Radar mph for this pitch'), '72{Enter}');
+    await waitFor(async () => expect((await db.pitches.toArray()).find((p) => p.seq === 2)?.mph).toBe(72));
+    expect(screen.getByText('mph for pitch 3, optional')).toBeTruthy();
+
     // Second pitcher, no check-in needed; every card takes radar.
     await user.click(screen.getByRole('button', { name: '+ Pitcher' }));
     await user.click(await screen.findByRole('button', { name: /Jack Thornton/ }));
@@ -211,7 +217,7 @@ describe('practice bullpen', () => {
     // Results are already on his page.
     await user.click(screen.getByRole('button', { name: 'His page' }));
     expect(await screen.findByText('Bullpens')).toBeTruthy();
-    expect(await screen.findAllByText('74.0 avg · 74 top')).not.toHaveLength(0);
+    expect(await screen.findAllByText('73.0 avg · 74 top')).not.toHaveLength(0);
     expect(screen.getAllByText('50%').length).toBeGreaterThan(0);
 
     // Tapping him again later reopens the same card.

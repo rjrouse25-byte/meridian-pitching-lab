@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CallButtons, EFFORT, MotionSwitch, PitchGrid, ScoringKey, firstMotion } from '../components/practice';
+import { CallButtons, EFFORT, MotionSwitch, MphField, PitchGrid, ScoringKey, firstMotion } from '../components/practice';
 import { BOX_LIMIT, CALL_LABEL, PITCH_TYPES, boiseDate, validMph } from '../lib/bullpen';
 import { encodeCard, loadCards, saveCards, type HelperCard } from '../lib/helper';
 import { helperRoster, helperTeam, pullRoster, pushPending, readHelperLink } from '../lib/sync';
@@ -160,6 +160,7 @@ function Charting({ card, name, onChange }: { card: HelperCard; name: string; on
   const [type, setType] = useState(lastType ?? 'Fastball');
   const [motion, setMotion] = useState(() => firstMotion(card.start, card.pitches[card.pitches.length - 1]?.start));
   const [mph, setMph] = useState('');
+  const [openSeq, setOpenSeq] = useState<number | null>(null); // pitch just saved without mph
   const [msg, setMsg] = useState('');
   const [stopping, setStopping] = useState(false);
   const [note, setNote] = useState('');
@@ -179,7 +180,25 @@ function Charting({ card, name, onChange }: { card: HelperCard; name: string; on
     const fresh = loadCards().find((c) => c.id === card.id) ?? card;
     if (fresh.pitches.length >= fresh.limit) return;
     const seq = fresh.pitches.reduce((x, p) => Math.max(x, p.seq), 0) + 1;
-    onChange({ ...fresh, pitches: [...fresh.pitches, { seq, type, call, mph: m, start: motion }] });
+    // mph typed after the last call belongs to that pitch, not this one.
+    const before = openSeq !== null && m !== null ? fresh.pitches.map((p) => (p.seq === openSeq ? { ...p, mph: m } : p)) : fresh.pitches;
+    const mine = openSeq !== null ? null : m;
+    onChange({ ...fresh, pitches: [...before, { seq, type, call, mph: mine, start: motion }] });
+    setOpenSeq(mine === null ? seq : null);
+    setMph('');
+    setMsg('');
+  }
+
+  function saveMph() {
+    if (openSeq === null || !mph.trim()) return;
+    const m = Number(mph);
+    if (!validMph(m)) {
+      setMsg('Check the mph reading.');
+      return;
+    }
+    const fresh = loadCards().find((c) => c.id === card.id) ?? card;
+    onChange({ ...fresh, pitches: fresh.pitches.map((p) => (p.seq === openSeq ? { ...p, mph: m } : p)) });
+    setOpenSeq(null);
     setMph('');
     setMsg('');
   }
@@ -214,12 +233,12 @@ function Charting({ card, name, onChange }: { card: HelperCard; name: string; on
         {PITCH_TYPES.map((t) => <button key={t} className={`chip ${type === t ? 'on' : ''}`} aria-pressed={type === t} onClick={() => setType(t)}>{t}</button>)}
         <button className={`chip ${type === '' ? 'on' : ''}`} aria-pressed={type === ''} onClick={() => setType('')}>Unknown</button>
       </div>
-      <input className="mph" inputMode="decimal" value={mph} onChange={(e) => setMph(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="mph" aria-label="Radar mph for this pitch" />
       <CallButtons onCall={tap} disabled={full} />
+      <MphField value={mph} onChange={setMph} forSeq={openSeq ?? n + 1} afterCall={openSeq !== null} onSave={saveMph} />
       {(last || msg) && (
         <div className="saved" role="status">
           <span>{msg || `Saved #${last.seq} · ${last.start ? `${last.start} · ` : ''}${last.type || 'Unknown type'} · ${CALL_LABEL[last.call]}${last.mph ? ` · ${last.mph} mph` : ''}`}</span>
-          {last && <button className="btn small" onClick={() => onChange({ ...card, pitches: card.pitches.slice(0, -1) })}>Undo last</button>}
+          {last && <button className="btn small" onClick={() => { setOpenSeq(null); onChange({ ...card, pitches: card.pitches.slice(0, -1) }); }}>Undo last</button>}
         </div>
       )}
       <PitchGrid rows={rows} />

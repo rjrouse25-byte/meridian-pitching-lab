@@ -85,6 +85,23 @@ export const START = ['Stretch', 'Windup', 'Both'];
 export const EFFORT = ['50%', '60%', '70%', '80%', '90%', '100%'];
 export const MOTIONS = ['Windup', 'Stretch'];
 
+/**
+ * Radar mph, before or after the call. Right after a pitch is saved without mph, the box belongs to that pitch
+ * (call first, mph second). Otherwise it belongs to the next pitch. mph is never required.
+ */
+export function MphField({ value, onChange, forSeq, afterCall, onSave }: { value: string; onChange: (v: string) => void; forSeq: number; afterCall: boolean; onSave: () => void }) {
+  return (
+    <div className={`mph-box ${afterCall ? 'after' : ''}`}>
+      <span className="hint">{afterCall ? `mph for pitch ${forSeq} (just saved)` : `mph for pitch ${forSeq}, optional`}</span>
+      <div className="row">
+        <input className="mph grow" inputMode="decimal" enterKeyHint="done" value={value} onChange={(e) => onChange(e.target.value.replace(/[^0-9.]/g, ''))}
+          onKeyDown={(e) => { if (e.key === 'Enter' && afterCall) onSave(); }} placeholder="mph" aria-label="Radar mph for this pitch" />
+        {afterCall && value.trim() !== '' && <button type="button" className="btn primary" onClick={onSave}>Add</button>}
+      </div>
+    </div>
+  );
+}
+
 /** Sticky Windup / Stretch switch for the next pitch. */
 export function MotionSwitch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (

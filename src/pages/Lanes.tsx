@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { db, displayName } from '../db';
 import { Photo, navigate } from '../components/common';
-import { CallButtons, CheckInForm, MotionSwitch, PitchGrid, ScoringKey, SetupFields, SummaryTable, firstMotion, setupLine } from '../components/practice';
+import { CallButtons, CheckInForm, MotionSwitch, MphField, PitchGrid, ScoringKey, SetupFields, SummaryTable, firstMotion, setupLine } from '../components/practice';
 import {
   BOX_LIMIT,
   CALL_LABEL,
@@ -102,6 +102,7 @@ export function LaneView({ lane }: { lane: Lane }) {
     localStorage.setItem(motionKey(s.id), m);
   };
   const [mph, setMph] = useState('');
+  const [openSeq, setOpenSeq] = useState<number | null>(null); // pitch just saved without mph
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [last, setLast] = useState<PitchRecord | null>(null);
@@ -132,8 +133,11 @@ export function LaneView({ lane }: { lane: Lane }) {
     setMsg('');
     try {
       const m = mph.trim() === '' ? null : Number(mph);
-      const rec = await recordPitch(db, s.id, { pitchType: type, call, mph: m, start: motion });
+      // mph typed after the last call belongs to that pitch, not this one.
+      if (openSeq !== null && m !== null) await editPitch(db, `${s.id}:${openSeq}`, { mph: m });
+      const rec = await recordPitch(db, s.id, { pitchType: type, call, mph: openSeq !== null ? null : m, start: motion });
       setLast(rec);
+      setOpenSeq(rec.mph === null && s.radar ? rec.seq : null);
       setMph('');
     } catch (e) {
       setMsg((e as Error).message);
@@ -142,7 +146,21 @@ export function LaneView({ lane }: { lane: Lane }) {
     }
   }
 
+  async function saveMph() {
+    if (openSeq === null || !mph.trim()) return;
+    try {
+      const m = Number(mph);
+      await editPitch(db, `${s.id}:${openSeq}`, { mph: m });
+      if (last && last.seq === openSeq) setLast({ ...last, mph: m });
+      setOpenSeq(null);
+      setMph('');
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  }
+
   async function undo() {
+    setOpenSeq(null);
     const r = await undoLast(db, s.id);
     setLast(null);
     setMsg(r ? `Removed pitch ${r.seq}.` : '');
@@ -213,12 +231,12 @@ export function LaneView({ lane }: { lane: Lane }) {
             ))}
             <button type="button" className={`chip ${type === '' ? 'on' : ''}`} aria-pressed={type === ''} onClick={() => setType('')}>Unknown</button>
           </div>
+          <CallButtons onCall={tap} disabled={!live || busy} />
           {s.radar ? (
-            <input className="mph" inputMode="decimal" value={mph} onChange={(e) => setMph(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="mph" aria-label="Radar mph for this pitch" />
+            <MphField value={mph} onChange={setMph} forSeq={openSeq ?? nextSeq} afterCall={openSeq !== null} onSave={saveMph} />
           ) : (
             <p className="hint">No radar on this lane. <button className="linklike" onClick={() => moveRadar(s)}>Move radar here</button></p>
           )}
-          <CallButtons onCall={tap} disabled={!live || busy} />
         </>
       )}
 
