@@ -81,7 +81,8 @@ export function CheckInForm({ athleteId, date, lastScale, onDone }: { athleteId:
 
 export const RUBBER = ['Third-base side', 'Middle', 'First-base side'];
 export const START = ['Stretch', 'Windup', 'Both'];
-export const EFFORT = ['Easy', 'Moderate', 'Game-like'];
+// Percent of game intent. Cards saved before Dec 19 keep their old words (Easy, Moderate, Game-like).
+export const EFFORT = ['50%', '60%', '70%', '80%', '90%', '100%'];
 export const MOTIONS = ['Windup', 'Stretch'];
 
 /** Sticky Windup / Stretch switch for the next pitch. */
@@ -105,7 +106,7 @@ export function SetupFields({ setup, onChange, effort = true }: { setup: Session
       {label}
       <select value={setup[k]} onChange={(e) => onChange({ ...setup, [k]: e.target.value })}>
         <option value="" />
-        {opts.map((o) => <option key={o}>{o}</option>)}
+        {(setup[k] && !opts.includes(setup[k]) ? [setup[k], ...opts] : opts).map((o) => <option key={o}>{o}</option>)}
       </select>
     </label>
   );
