@@ -141,6 +141,23 @@ describe('progress math', () => {
     expect(rows.map((r) => [r.athleteId, r.group])).toEqual([[A, 1], [B, 1], [C, 2], [D, 3]]);
   });
 
+  it('keeps a pitcher with only 10 untyped, uncalled radar pitches: listed, labelled small sample', () => {
+    const C = 'demo-caleb-whitaker';
+    const id = `${C}-helper`;
+    const s = { ...bullpen(C, '2026-12-19', 0).s, id, status: 'open' } as PitchSession;
+    const rows: PitchRecord[] = Array.from({ length: 10 }, (_, i) => ({ id: `${id}:${i + 1}`, sessionId: id, athleteId: C, date: '2026-12-19', seq: i + 1, pitchType: '', call: '?' as Call, mph: 71 + (i % 4), source: 'live' as const, at: '' }));
+    const full = build([bullpen(A, '2026-12-19', 15, { targets: 5, mph: 64 })]);
+    const sessions = [...full.sessions, s];
+    const pitches = [...full.pitches, ...rows];
+    const map = new Map([A, C].map((x) => [x, pitcherProgress(x, sessions, pitches, [])]));
+    expect(map.get(C)!.velo.recent).toBe(74);
+    const best = rankBest([A, C], map, 'velo');
+    expect(best[0]).toMatchObject({ athleteId: C, value: 74, n: 10, small: false });
+    const overall = rankOverall([A, C], map);
+    expect(overall.map((r) => r.athleteId)).toEqual([C, A]);
+    expect(overall[0]).toMatchObject({ target: null, small: true, group: 1 });
+  });
+
   it('flags a top reading that stands apart and only calls top changes past 2 mph', () => {
     expect(topInfo([70, 71, 75])).toEqual({ top: 75, next: 71, check: true });
     expect(topInfo([70, 71, 72])).toEqual({ top: 72, next: 71, check: false });

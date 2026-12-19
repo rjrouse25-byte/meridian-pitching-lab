@@ -33,7 +33,8 @@ export interface SessionPoint {
   targets: number;
   fbScored: number;
   fbZone: number;
-  fbMph: number[]; // radar-measured fastballs
+  fbMph: number[]; // radar readings on fastballs and on pitches with no type
+  untypedMph: number; // of those, readings with no pitch type
 }
 
 export type Direction = 'up' | 'down' | 'flat' | 'early';
@@ -62,6 +63,13 @@ export function isFixedMiddle(s: PitchSession): boolean {
   return !kind || kind === 'fixed';
 }
 
+/** Pitches whose speed counts as fastball velocity: typed Fastball, or no type tapped (Dec 19: helper
+ * cards often leave the type blank, and dropping those hid real readings). Top speed is barely moved
+ * by an occasional untyped off-speed pitch; the count of untyped readings is shown. */
+export function countsForVelo(pitchType: string): boolean {
+  return pitchType === 'Fastball' || pitchType === '';
+}
+
 export function isFastball(pitchType: string): boolean {
   return pitchType === 'Fastball';
 }
@@ -80,7 +88,7 @@ export function sessionPoints(sessions: readonly PitchSession[], pitches: readon
     const key = `${p.athleteId}|${p.date}`;
     let pt = days.get(key);
     if (!pt) {
-      pt = { sessionId: key, date: p.date, effort: '', effortAt: '', scored: 0, zone: 0, targets: 0, fbScored: 0, fbZone: 0, fbMph: [] };
+      pt = { sessionId: key, date: p.date, effort: '', effortAt: '', scored: 0, zone: 0, targets: 0, fbScored: 0, fbZone: 0, fbMph: [], untypedMph: 0 };
       days.set(key, pt);
     }
     const effort = s?.setup?.effort ?? '';
@@ -96,7 +104,10 @@ export function sessionPoints(sessions: readonly PitchSession[], pitches: readon
         if (p.call !== 'O') pt.fbZone += 1;
       }
     }
-    if (fb && typeof p.mph === 'number' && Number.isFinite(p.mph)) pt.fbMph.push(p.mph);
+    if (countsForVelo(p.pitchType) && typeof p.mph === 'number' && Number.isFinite(p.mph)) {
+      pt.fbMph.push(p.mph);
+      if (!p.pitchType) pt.untypedMph += 1;
+    }
   }
   return [...days.values()]
     .map(({ effortAt: _e, ...pt }) => pt)
@@ -377,13 +388,15 @@ export const RANK_METRICS: Array<[RankMetric, string]> = [
   ['velo', 'Top fastball'],
 ];
 
-export const MIN_RECENT_PITCHES = 20; // a single 20-pitch bullpen is the least we rank on
+export const MIN_RECENT_PITCHES = 20; // below a full bullpen of calls, a row is labelled small sample
+export const MIN_RADAR = 5; // below this many readings, velocity is labelled small sample
 
 export interface RankRow {
   athleteId: string;
   value: number; // recent value, or the change for improved/dropping lists
   n: number; // denominator behind it
   change: Change;
+  small?: boolean; // fewer than a full bullpen of calls, or fewer than 5 radar readings
 }
 
 function changeFor(p: PitcherProgress, m: RankMetric): Change {
@@ -396,8 +409,8 @@ export function rankBest(ids: readonly string[], progress: ReadonlyMap<string, P
     .map((id) => progress.get(id))
     .filter((p): p is PitcherProgress => !!p)
     .map((p) => ({ p, c: changeFor(p, m) }))
-    .filter(({ c }) => c.recent !== null && c.recentN >= (m === 'velo' ? 5 : MIN_RECENT_PITCHES))
-    .map(({ p, c }) => ({ athleteId: p.athleteId, value: c.recent!, n: c.recentN, change: c }))
+    .filter(({ c }) => c.recent !== null && c.recentN > 0)
+    .map(({ p, c }) => ({ athleteId: p.athleteId, value: c.recent!, n: c.recentN, change: c, small: c.recentN < (m === 'velo' ? MIN_RADAR : MIN_RECENT_PITCHES) }))
     .sort((a, b) => b.value - a.value);
 }
 
@@ -420,14 +433,15 @@ export function rankChange(ids: readonly string[], progress: ReadonlyMap<string,
 
 export interface OverallRow {
   athleteId: string;
-  group: number; // velocity group, 1 is the fastest
-  velo: number;
+  group: number; // velocity group, 1 is the fastest; 0 means no radar readings yet (listed last)
+  velo: number | null;
   veloN: number;
   veloEffort: string;
-  target: number;
+  target: number | null; // null when no pitch has a call yet
   targetN: number;
   targetHits: number;
   zone: number | null; // shown second, not used in the order
+  small: boolean; // under a full bullpen of calls or under 5 radar readings
 }
 
 /** Places 1..n, highest value first; tied values share the mean of their places. */
@@ -445,22 +459,29 @@ export function places(values: ReadonlyMap<string, number>): Map<string, number>
   return out;
 }
 
-/** Only pitchers with both a top fastball (5 radar fastballs) and a full bullpen of calls. */
+/** Every pitcher with any charted pitch. Small samples are labelled, never dropped. */
 export function rankOverall(ids: readonly string[], progress: ReadonlyMap<string, PitcherProgress>): OverallRow[] {
   const velo = new Map(rankBest(ids, progress, 'velo').map((r) => [r.athleteId, r]));
   const target = new Map(rankBest(ids, progress, 'target').map((r) => [r.athleteId, r]));
-  const both = ids.filter((id) => velo.has(id) && target.has(id)).sort((a, b) => velo.get(b)!.value - velo.get(a)!.value);
-  const rows: OverallRow[] = [];
+  const any = ids.filter((id) => velo.has(id) || target.has(id));
+  const byVelo = any.filter((id) => velo.has(id)).sort((a, b) => velo.get(b)!.value - velo.get(a)!.value);
+  const groupOf = new Map<string, number>();
   let group = 0;
   let leader = Infinity;
-  for (const id of both) {
-    const v = velo.get(id)!;
-    const t = target.get(id)!;
-    if (leader - v.value > TOP_GAP) { group += 1; leader = v.value; }
-    rows.push({
-      athleteId: id, group, velo: v.value, veloN: v.n, veloEffort: progress.get(id)!.veloEffort,
-      target: t.value, targetN: t.n, targetHits: Math.round((t.value / 100) * t.n), zone: progress.get(id)!.zone.recent,
-    });
+  for (const id of byVelo) {
+    const v = velo.get(id)!.value;
+    if (leader - v > TOP_GAP) { group += 1; leader = v; }
+    groupOf.set(id, group);
   }
-  return rows.sort((a, b) => a.group - b.group || b.target - a.target || b.velo - a.velo);
+  const rows: OverallRow[] = any.map((id) => {
+    const v = velo.get(id);
+    const t = target.get(id);
+    return {
+      athleteId: id, group: groupOf.get(id) ?? 0, velo: v?.value ?? null, veloN: v?.n ?? 0, veloEffort: progress.get(id)!.veloEffort,
+      target: t?.value ?? null, targetN: t?.n ?? 0, targetHits: t ? Math.round((t.value / 100) * t.n) : 0, zone: progress.get(id)!.zone.recent,
+      small: !!(v?.small || t?.small || !v || !t),
+    };
+  });
+  const g = (r: OverallRow) => (r.group === 0 ? Infinity : r.group);
+  return rows.sort((a, b) => g(a) - g(b) || (b.target ?? -1) - (a.target ?? -1) || (b.velo ?? 0) - (a.velo ?? 0));
 }
