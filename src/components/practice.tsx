@@ -1,20 +1,16 @@
 import { useState } from 'react';
 import { db } from '../db';
 import {
-  BLANK_SETUP,
-  BOX_LIMIT,
   CALL_LABEL,
   CALLS,
-  PITCH_TYPES,
   byType,
-  openItems,
   rate,
   saveCheckIn,
   short,
   summarize,
   type Summary,
 } from '../lib/bullpen';
-import type { ArmFeel, CheckIn, LastResponse, PitchPlan, PitchRecord, RecentWork, Restriction, RestAnswer, SessionSetup } from '../types';
+import type { PitchRecord, SessionSetup } from '../types';
 
 type Opt<T extends string> = Array<[T, string]>;
 
@@ -33,28 +29,21 @@ export function Choice<T extends string>({ label, value, options, onChange }: { 
   );
 }
 
-const ARM: Opt<ArmFeel> = [['good', 'Good'], ['tired', 'Tired or tight'], ['sore', 'Sore'], ['pain', 'Pain']];
-const RESTRICT: Opt<Restriction> = [['none', 'No restriction'], ['yes', 'Has a restriction']];
-const LAST: Opt<LastResponse> = [['normal', 'Felt normal'], ['sore', 'Sore or tired'], ['pain', 'Pain'], ['none', 'No recent session']];
-const WORK: Opt<RecentWork> = [['none', 'Nothing else'], ['light', 'Light catch only'], ['hard', 'Pitched or threw hard']];
-const REST: Opt<RestAnswer> = [['enough', 'Rested per plan'], ['short', 'Short on rest']];
+export const AREAS = ['Shoulder', 'Elbow', 'Forearm', 'Biceps', 'Back', 'Other'];
 
-/** Private arrival check-in. Blank answers stay unknown and need review. */
-export function CheckInForm({ athleteId, date, onDone }: { athleteId: string; date: string; onDone: () => void }) {
-  const [c, setC] = useState<Omit<CheckIn, 'id' | 'at'>>({
-    athleteId, date, armFeel: '', restriction: '', lastResponse: '', recentWork: '', pitchesElsewhereToday: null, rest: '',
-    planReviewed: false, coachReviewed: false, note: '',
-  });
+/** Arm check-in in two taps: a number on his own 0 to 10 scale, and where, if anywhere. */
+export function CheckInForm({ athleteId, date, lastScale, onDone }: { athleteId: string; date: string; lastScale?: number | null; onDone: () => void }) {
+  const [scale, setScale] = useState<number | null>(null);
+  const [areas, setAreas] = useState<string[]>([]);
+  const [flag, setFlag] = useState<'' | 'pain' | 'restriction'>('');
   const [busy, setBusy] = useState(false);
-  const set = <K extends keyof typeof c>(k: K, v: (typeof c)[K]) => setC({ ...c, [k]: v });
-  const items = openItems({ ...c, at: '' });
-  const concern = c.armFeel === 'pain' || c.lastResponse === 'pain' || c.restriction === 'yes';
-  const noThrow = concern || c.armFeel === 'tired' || c.armFeel === 'sore' || c.rest === 'short';
+  const toggle = (x: string) => setAreas(areas.includes(x) ? areas.filter((y) => y !== x) : [...areas, x]);
 
   async function save() {
+    if (scale === null && !flag) return;
     setBusy(true);
     try {
-      await saveCheckIn(db, c);
+      await saveCheckIn(db, { athleteId, date, armScale: scale, areas: scale ? areas : [], flag, note: '' });
       onDone();
     } finally {
       setBusy(false);
@@ -63,29 +52,27 @@ export function CheckInForm({ athleteId, date, onDone }: { athleteId: string; da
 
   return (
     <div className="checkin private-box">
-      <p className="hint">Ask privately. Leave anything you could not confirm blank: blank means unknown.</p>
-      <Choice label="How does the arm feel today?" value={c.armFeel} options={ARM} onChange={(v) => set('armFeel', v)} />
-      <Choice label="Any restriction from a doctor, trainer or parent?" value={c.restriction} options={RESTRICT} onChange={(v) => set('restriction', v)} />
-      <Choice label="How did the arm respond to the last session?" value={c.lastResponse} options={LAST} onChange={(v) => set('lastResponse', v)} />
-      <Choice label="Throwing for other teams, lessons or games since?" value={c.recentWork} options={WORK} onChange={(v) => set('recentWork', v)} />
-      <label>
-        Pitches already thrown today somewhere else
-        <input inputMode="numeric" pattern="[0-9]*" value={c.pitchesElsewhereToday ?? ''} onChange={(e) => set('pitchesElsewhereToday', e.target.value === '' ? null : Math.max(0, Math.floor(Number(e.target.value) || 0)))} />
-      </label>
-      <Choice label="Rest since the last outing" value={c.rest} options={REST} onChange={(v) => set('rest', v)} />
-      <label className="toggle"><input type="checkbox" checked={c.planReviewed} onChange={(e) => set('planReviewed', e.target.checked)} /> Reviewed today's approved plan with him</label>
-      <label>Private note<textarea rows={2} value={c.note} onChange={(e) => set('note', e.target.value)} /></label>
-      {concern && <p className="alert">No further throwing today. Refer to the athletic trainer and notify the guardian through the school's process. This adds a hold and a next-day follow-up.</p>}
-      {!concern && noThrow && <p className="alert soft">No throwing today. A next-day follow-up is added.</p>}
-      {!noThrow && c.armFeel === 'good' && c.restriction === 'none' && items.length > 0 && (
-        <div className="review-box">
-          <p className="hint">Still open:</p>
-          <ul>{items.map((i) => <li key={i}>{i}</li>)}</ul>
-          <label className="toggle"><input type="checkbox" checked={c.coachReviewed} onChange={(e) => set('coachReviewed', e.target.checked)} /> I reviewed these and will follow the approved plan</label>
-        </div>
+      <div className="label">How does your arm feel? 0 is nothing, 10 is the worst.{lastScale !== null && lastScale !== undefined ? ` Last time: ${lastScale}.` : ''}</div>
+      <div className="scale" role="group" aria-label="Arm number">
+        {Array.from({ length: 11 }, (_, n) => (
+          <button key={n} type="button" className={`scale-n ${scale === n ? 'on' : ''}`} aria-pressed={scale === n} onClick={() => setScale(scale === n ? null : n)}>{n}</button>
+        ))}
+      </div>
+      {!!scale && (
+        <>
+          <div className="label">Where?</div>
+          <div className="chips">
+            {AREAS.map((x) => <button key={x} type="button" className={`chip ${areas.includes(x) ? 'on' : ''}`} aria-pressed={areas.includes(x)} onClick={() => toggle(x)}>{x}</button>)}
+          </div>
+        </>
       )}
+      <div className="chips">
+        <button type="button" className={`chip warn-chip ${flag === 'pain' ? 'on' : ''}`} aria-pressed={flag === 'pain'} onClick={() => setFlag(flag === 'pain' ? '' : 'pain')}>Pain, not just soreness</button>
+        <button type="button" className={`chip warn-chip ${flag === 'restriction' ? 'on' : ''}`} aria-pressed={flag === 'restriction'} onClick={() => setFlag(flag === 'restriction' ? '' : 'restriction')}>Has a restriction</button>
+      </div>
+      {flag && <p className="alert">No throwing today. Refer to the athletic trainer and tell the guardian through the school's process. This adds a hold and a next-day follow-up.</p>}
       <div className="row">
-        <button className="btn primary" disabled={busy} onClick={save}>Save check-in</button>
+        <button className="btn primary" disabled={busy || (scale === null && !flag)} onClick={save}>Save</button>
         <button className="btn ghost" onClick={onDone}>Cancel</button>
       </div>
     </div>
@@ -94,10 +81,9 @@ export function CheckInForm({ athleteId, date, onDone }: { athleteId: string; da
 
 export const RUBBER = ['Third-base side', 'Middle', 'First-base side'];
 export const START = ['Stretch', 'Windup', 'Both'];
-export const SURFACE = ['Mound', 'Flat ground'];
 export const EFFORT = ['Easy', 'Moderate', 'Game-like'];
 
-export function SetupFields({ setup, onChange }: { setup: SessionSetup; onChange: (s: SessionSetup) => void }) {
+export function SetupFields({ setup, onChange, effort = true }: { setup: SessionSetup; onChange: (s: SessionSetup) => void; effort?: boolean }) {
   const sel = (k: keyof SessionSetup, label: string, opts: string[]) => (
     <label>
       {label}
@@ -109,56 +95,15 @@ export function SetupFields({ setup, onChange }: { setup: SessionSetup; onChange
   );
   return (
     <div className="two">
-      {sel('surface', 'Surface', SURFACE)}
-      <label>Distance (ft)<input inputMode="decimal" value={setup.distance} onChange={(e) => onChange({ ...setup, distance: e.target.value })} /></label>
-      {sel('start', 'Start', START)}
-      {sel('effort', 'Effort', EFFORT)}
       {sel('rubber', 'Rubber', RUBBER)}
+      {sel('start', 'Start', START)}
+      {effort && sel('effort', 'Effort', EFFORT)}
     </div>
   );
 }
 
 export function setupLine(s: SessionSetup): string {
-  return [s.surface, s.distance && `${s.distance} ft`, s.start, s.effort, s.rubber].filter(Boolean).join(' · ') || 'Setup not set';
-}
-
-/** The coach-approved plan. Saving it is the approval. */
-export function PlanForm({ athleteId, plan, onDone }: { athleteId: string; plan: PitchPlan | undefined; onDone: () => void }) {
-  const [p, setP] = useState<PitchPlan>(
-    plan ?? { athleteId, ceiling: null, pitches: [], setup: { ...BLANK_SETUP }, note: '', approvedAt: null, updatedAt: '' },
-  );
-  const [ceiling, setCeiling] = useState(p.ceiling === null ? '' : String(p.ceiling));
-  const toggle = (t: string) => setP({ ...p, pitches: p.pitches.includes(t) ? p.pitches.filter((x) => x !== t) : [...p.pitches, t] });
-
-  async function save() {
-    const n = ceiling.trim() === '' ? null : Math.max(0, Math.floor(Number(ceiling)));
-    const at = new Date().toISOString();
-    await db.plans.put({ ...p, ceiling: Number.isFinite(n as number) ? n : null, approvedAt: at, updatedAt: at });
-    onDone();
-  }
-
-  return (
-    <div className="plan-form">
-      <label>
-        Approved pitch ceiling for a day
-        <input inputMode="numeric" pattern="[0-9]*" value={ceiling} onChange={(e) => setCeiling(e.target.value.replace(/[^0-9]/g, ''))} aria-describedby="ceiling-hint" />
-      </label>
-      <p className="hint" id="ceiling-hint">Blank means no live throwing. Cards stop at {BOX_LIMIT} even if this is higher.</p>
-      <div className="label">Pitches he already throws</div>
-      <div className="chips">
-        {PITCH_TYPES.map((t) => (
-          <button key={t} type="button" className={`chip ${p.pitches.includes(t) ? 'on' : ''}`} aria-pressed={p.pitches.includes(t)} onClick={() => toggle(t)}>{t}</button>
-        ))}
-      </div>
-      <div className="label">Usual setup</div>
-      <SetupFields setup={p.setup} onChange={(setup) => setP({ ...p, setup })} />
-      <label>Plan note<textarea rows={2} value={p.note} onChange={(e) => setP({ ...p, note: e.target.value })} /></label>
-      <div className="row">
-        <button className="btn primary" onClick={save}>Approve plan</button>
-        <button className="btn ghost" onClick={onDone}>Cancel</button>
-      </div>
-    </div>
-  );
+  return [s.effort, s.start, s.rubber].filter(Boolean).join(' · ') || 'Set rubber and start';
 }
 
 /** Practice board, drawn to scale in inches. */
@@ -265,7 +210,7 @@ export function SummaryTable({ rows, previous }: { rows: PitchRecord[]; previous
       {previous !== undefined && (
         <p className="hint compare">
           {previous && previous.sessions
-            ? `His earlier similar sessions (${previous.sessions}, same surface, distance, start and effort), pooled: target ${rate(previous.summary.targets, previous.summary.scored)}, zone ${rate(previous.summary.zone, previous.summary.scored)}, velocity ${mphText(previous.summary)}.`
+            ? `His earlier similar sessions (${previous.sessions}, same start and effort), pooled: target ${rate(previous.summary.targets, previous.summary.scored)}, zone ${rate(previous.summary.zone, previous.summary.scored)}, velocity ${mphText(previous.summary)}.`
             : 'No earlier session with the same setup yet. This one becomes his baseline.'}
         </p>
       )}

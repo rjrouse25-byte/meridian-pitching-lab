@@ -7,6 +7,8 @@ import { CardView } from './pages/CardView';
 import { Lanes } from './pages/Lanes';
 import { PaperEntry } from './pages/PaperEntry';
 import { Practice } from './pages/Practice';
+import { Helper } from './pages/Helper';
+import { ImportHelper } from './pages/ImportHelper';
 import { PrintCards } from './pages/PrintCards';
 import { Roster } from './pages/Roster';
 import { Settings } from './pages/Settings';
@@ -32,6 +34,7 @@ export function App() {
   else if (cardMatch) page = <CardView key={cardMatch[1]} id={decodeURIComponent(cardMatch[1])} />;
   else if (path === '/practice/paper') page = <PaperEntry key={query} sessionId={param('session')} />;
   else if (path === '/practice/messages') page = <Messages date={param('date')} />;
+  else if (path === '/practice/import') page = <ImportHelper />;
   else if (path === '/practice/print') page = <PrintCards groupId={param('group')} />;
   else if (path.startsWith('/practice')) page = <Practice />;
   else if (athleteMatch) page = <AthleteForm key={athleteMatch[1]} id={decodeURIComponent(athleteMatch[1])} />;
@@ -39,6 +42,16 @@ export function App() {
   else if (route.startsWith('/intake')) page = <Intake />;
   else if (route.startsWith('/settings')) page = <Settings />;
   else page = <Roster />;
+
+  // A helper's phone: charting only, no roster tabs.
+  if (path === '/helper') {
+    return (
+      <div className="app helper-app">
+        <UpdateBanner />
+        <main><Helper /></main>
+      </div>
+    );
+  }
 
   const active = athleteMatch ? '/roster' : TABS.find(([p]) => route.startsWith(p))?.[0] ?? '/roster';
 

@@ -26,7 +26,7 @@ export function PrintCards({ groupId }: { groupId: string | null }) {
               <span>Code <b>{s ? playerCode(s.athleteId) : ''}</b></span>
               <span>Date <b>{s ? prettyDate(s.date) : ''}</b></span>
               <span>Effort <b>{s?.setup.effort ?? ''}</b></span>
-              <span>Dist. <b>{s?.setup.distance ?? ''}</b></span>
+              <span>Pitches <b>{s?.ceiling ?? ''}</b></span>
               <span>Rubber <b>{s?.setup.rubber ?? ''}</b></span>
               <span>Start <b>{s?.setup.start ?? ''}</b></span>
             </div>

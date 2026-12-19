@@ -11,6 +11,7 @@ import {
   applyMerge,
   boiseDate,
   emptyPlan,
+  getSettings,
   loadDay,
   newPaperSession,
   paperToRecords,
@@ -31,7 +32,8 @@ export function PaperEntry({ sessionId }: { sessionId: string | null }) {
   const target = useLiveQuery(async () => (sessionId ? (await db.sessions.get(sessionId)) ?? null : null), [sessionId]);
   const [athleteId, setAthleteId] = useState('');
   const [date, setDate] = useState(boiseDate());
-  const [setup, setSetup] = useState<SessionSetup>({ ...BLANK_SETUP });
+  const [setup, setSetup] = useState<SessionSetup>({ ...BLANK_SETUP, effort: getSettings().effort });
+  const [note, setNote] = useState('');
   const [rows, setRows] = useState<PaperRow[]>(blankRows);
   const [preview, setPreview] = useState<{ session: PitchSession; lines: MergeLine[]; over: string } | null>(null);
   const [replace, setReplace] = useState<Set<number>>(new Set());
@@ -39,13 +41,12 @@ export function PaperEntry({ sessionId }: { sessionId: string | null }) {
   const [done, setDone] = useState('');
 
   const saved = useLiveQuery(async () => (target ? db.pitches.where('sessionId').equals(target.id).toArray() : []), [target?.id]);
-  const plan = useLiveQuery(async () => (athleteId || target ? db.plans.get(target?.athleteId ?? athleteId) : undefined), [athleteId, target?.athleteId]);
 
   if (!athletes || target === undefined || !saved) return null;
   const sorted = [...athletes].sort((x, y) => x.lastName.localeCompare(y.lastName));
-  const choices = plan?.pitches.length ? plan.pitches : PITCH_TYPES;
   const savedBySeq = new Map(saved.map((p) => [p.seq, p]));
   const who = target ? athletes.find((a) => a.id === target.athleteId) : athletes.find((a) => a.id === athleteId);
+  const choices: string[] = who?.pitches?.length ? who.pitches : PITCH_TYPES;
 
   function setRow(i: number, change: Partial<PaperRow>) {
     setRows((rs) => {
@@ -65,18 +66,17 @@ export function PaperEntry({ sessionId }: { sessionId: string | null }) {
       if (!session) {
         if (!athleteId) throw new Error('Choose the player first.');
         // A temporary session object; the record is created only when you save.
-        session = { id: 'pending', athleteId, date, groupId: null, lane: 0, radar: false, setup, planned: emptyPlan(), status: 'finished', stopped: false, source: 'paper', note: '', startedAt: '', finishedAt: '' };
+        session = { id: 'pending', athleteId, date, groupId: null, lane: 0, radar: false, ceiling: getSettings().ceiling, setup, planned: emptyPlan(), status: 'finished', stopped: false, source: 'paper', note: '', startedAt: '', finishedAt: '' };
       }
       const paper = paperToRecords(session, rows);
       if (!paper.length) throw new Error('No rows filled in.');
       const lines = previewMerge(target ? saved! : [], paper);
       const day = await loadDay(db, session.athleteId, session.date);
       const adds = lines.filter((l) => l.kind === 'new').length;
-      const ceiling = day.plan?.approvedAt ? day.plan.ceiling : null;
+      const ceiling = session.ceiling ?? getSettings().ceiling;
       const total = day.usedToday + adds;
-      const over = ceiling === null
-        ? 'He had no approved ceiling for this day. The rows are saved as a record of actual work only.'
-        : total > ceiling ? `This brings his day to ${total}, above the approved ceiling of ${ceiling}. It is saved as actual work and flagged. Any hold stays.` : '';
+      const over = total > ceiling ? `This brings his day to ${total}, above today's limit of ${ceiling}. It is saved as actual work and flagged. Any hold stays.` : '';
+      if (!day.gate.canThrow) setNote('He is not cleared to throw today. These rows are saved only as a record of work already done.');
       setPreview({ session, lines, over });
       setReplace(new Set());
     } catch (e) {
@@ -109,7 +109,7 @@ export function PaperEntry({ sessionId }: { sessionId: string | null }) {
         <section className="panel">
           <label>
             Player
-            <select value={athleteId} onChange={(e) => { setAthleteId(e.target.value); void db.plans.get(e.target.value).then((p) => p && setSetup({ ...BLANK_SETUP, ...p.setup })); }}>
+            <select value={athleteId} onChange={(e) => setAthleteId(e.target.value)}>
               <option value="" />
               {sorted.map((a) => <option key={a.id} value={a.id}>{playerCode(a.id)} · {displayName(a)}</option>)}
             </select>
@@ -159,6 +159,7 @@ export function PaperEntry({ sessionId }: { sessionId: string | null }) {
         <section className="panel">
           <h2>Review</h2>
           {preview.over && <p className="alert soft">{preview.over}</p>}
+          {note && <p className="alert soft">{note}</p>}
           <ul className="merge">
             {preview.lines.map((l) => (
               <li key={l.seq} className={`m-${l.kind}`}>

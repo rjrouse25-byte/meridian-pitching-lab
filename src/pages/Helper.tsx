@@ -1,0 +1,217 @@
+import { useState } from 'react';
+import { CallButtons, EFFORT, PitchGrid, RUBBER, START, ScoringKey } from '../components/practice';
+import { BOX_LIMIT, CALL_LABEL, PITCH_TYPES, boiseDate, validMph } from '../lib/bullpen';
+import { encodeCard, loadCards, saveCards, type HelperCard } from '../lib/helper';
+import { newId } from '../db';
+import type { Call, PitchRecord } from '../types';
+
+/** Charting on a helper's own phone. No roster, no names, no health information. */
+export function Helper() {
+  const [cards, setCardsState] = useState<HelperCard[]>(loadCards);
+  const [active, setActive] = useState<string | null>(() => loadCards().find((c) => !isDone(c))?.id ?? null);
+  const [adding, setAdding] = useState(false);
+  const setCards = (c: HelperCard[]) => {
+    setCardsState(c);
+    saveCards(c);
+  };
+  const today = boiseDate();
+  const open = cards.filter((c) => !isDone(c));
+  const card = cards.find((c) => c.id === active) ?? null;
+  const update = (c: HelperCard) => setCards(cards.map((x) => (x.id === c.id ? c : x)));
+
+  return (
+    <div className="helper">
+      <header className="page-head">
+        <div>
+          <h1>Helper charting</h1>
+          <p className="hint">Chart with player codes only. When a pitcher finishes, send his card to the head coach.</p>
+        </div>
+      </header>
+
+      {open.length > 1 && (
+        <div className="lane-tabs" role="tablist">
+          {open.map((c) => (
+            <button key={c.id} role="tab" aria-selected={c.id === active} className={`lane-tab ${c.id === active ? 'on' : ''}`} onClick={() => { setActive(c.id); setAdding(false); }}>
+              <span className="lt-text"><strong>{c.code}</strong></span>
+              <span className="lt-count">{c.pitches.length} / {c.limit}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {(adding || open.length === 0) && (
+        <NewCard
+          onStart={(c) => { setCards([...cards, c]); setActive(c.id); setAdding(false); }}
+          onCancel={open.length ? () => setAdding(false) : undefined}
+          last={cards[cards.length - 1]}
+        />
+      )}
+
+      {!adding && card && !isDone(card) && <Charting card={card} onChange={update} />}
+
+      {!adding && open.length > 0 && open.length < 3 && (
+        <button className="btn ghost" onClick={() => setAdding(true)}>Add another pitcher</button>
+      )}
+
+      {cards.filter(isDone).length > 0 && (
+        <section className="panel">
+          <h2>Finished cards</h2>
+          {cards.filter(isDone).slice().reverse().map((c) => <SendRow key={c.id} card={c} onSent={() => update({ ...c, sentAt: new Date().toISOString() })} />)}
+          <p className="hint">Cards stay on this phone until you clear them. {today}</p>
+          <button className="btn ghost small" onClick={() => { if (confirm('Clear finished cards from this phone? Send them first.')) setCards(cards.filter((c) => !isDone(c))); }}>Clear finished cards</button>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function isDone(c: HelperCard): boolean {
+  return c.done === true || c.stopped;
+}
+
+function NewCard({ onStart, onCancel, last }: { onStart: (c: HelperCard) => void; onCancel?: () => void; last?: HelperCard }) {
+  const [code, setCode] = useState('');
+  const [effort, setEffort] = useState(last?.effort ?? '');
+  const [start, setStart] = useState(last?.start ?? '');
+  const [rubber, setRubber] = useState('');
+  const [limit, setLimit] = useState(String(last?.limit ?? BOX_LIMIT));
+  const norm = code.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/^P/, '');
+  const full = `P-${norm}`;
+  const ok = /^[0-9A-Z]{3}$/.test(norm);
+  return (
+    <section className="panel">
+      <h2>New pitcher</h2>
+      <label>
+        Player code from the head coach
+        <input value={code} onChange={(e) => setCode(e.target.value)} autoCapitalize="characters" autoComplete="off" aria-describedby="code-hint" />
+      </label>
+      <p className="hint" id="code-hint">{ok ? `Code ${full}` : 'Three letters or numbers after P-'}</p>
+      <div className="label">Effort</div>
+      <div className="chips">{EFFORT.map((e) => <button key={e} className={`chip ${effort === e ? 'on' : ''}`} onClick={() => setEffort(effort === e ? '' : e)}>{e}</button>)}</div>
+      <div className="label">Start</div>
+      <div className="chips">{START.map((e) => <button key={e} className={`chip ${start === e ? 'on' : ''}`} onClick={() => setStart(start === e ? '' : e)}>{e}</button>)}</div>
+      <div className="two">
+        <label>Rubber
+          <select value={rubber} onChange={(e) => setRubber(e.target.value)}><option value="" />{RUBBER.map((r) => <option key={r}>{r}</option>)}</select>
+        </label>
+        <label>Pitches<input inputMode="numeric" value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^0-9]/g, ''))} /></label>
+      </div>
+      <div className="row">
+        <button className="btn primary" disabled={!ok} onClick={() => onStart({
+          id: newId(), code: full, date: boiseDate(), effort, start, rubber, limit: Math.min(BOX_LIMIT, Math.max(1, Number(limit) || BOX_LIMIT)), pitches: [], stopped: false, note: '',
+        })}>Start charting</button>
+        {onCancel && <button className="btn ghost" onClick={onCancel}>Cancel</button>}
+      </div>
+    </section>
+  );
+}
+
+function Charting({ card, onChange }: { card: HelperCard; onChange: (c: HelperCard) => void }) {
+  const lastType = card.pitches[card.pitches.length - 1]?.type;
+  const [type, setType] = useState(lastType ?? 'Fastball');
+  const [mph, setMph] = useState('');
+  const [msg, setMsg] = useState('');
+  const [stopping, setStopping] = useState(false);
+  const [note, setNote] = useState('');
+  const [showKey, setShowKey] = useState(false);
+  const n = card.pitches.length;
+  const full = n >= card.limit;
+  const last = card.pitches[n - 1];
+
+  function tap(call: Call) {
+    if (full) return;
+    const m = mph.trim() ? Number(mph) : null;
+    if (!validMph(m)) {
+      setMsg('Check the mph reading.');
+      return;
+    }
+    // Read the newest saved card so a fast second tap cannot reuse a pitch number.
+    const fresh = loadCards().find((c) => c.id === card.id) ?? card;
+    if (fresh.pitches.length >= fresh.limit) return;
+    const seq = fresh.pitches.reduce((x, p) => Math.max(x, p.seq), 0) + 1;
+    onChange({ ...fresh, pitches: [...fresh.pitches, { seq, type, call, mph: m }] });
+    setMph('');
+    setMsg('');
+  }
+
+  const rows: PitchRecord[] = card.pitches.map((p) => ({ id: String(p.seq), sessionId: card.id, athleteId: '', date: card.date, seq: p.seq, pitchType: p.type, call: p.call, mph: p.mph, source: 'live', at: '' }));
+
+  return (
+    <section className="lane">
+      <div className="lane-head">
+        <div className="grow">
+          <h1 className="lane-name">{card.code}</h1>
+          <p className="hint">{[card.effort, card.start, card.rubber].filter(Boolean).join(' · ') || 'Setup not set'}</p>
+        </div>
+        <button className="btn danger small" onClick={() => setStopping(!stopping)}>Stop &amp; report</button>
+      </div>
+      {stopping && (
+        <div className="panel stop">
+          <p><strong>Stop him now</strong> and tell the head coach right away. Saved pitches are kept.</p>
+          <label>What happened<textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+          <div className="row">
+            <button className="btn danger" onClick={() => onChange({ ...card, stopped: true, note })}>Stop this card</button>
+            <button className="btn ghost" onClick={() => setStopping(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      <div className="next-line">
+        <span className="next-n">{full ? 'Card complete' : `Pitch ${n + 1}`}</span>
+        <span className="hint grow right">{card.limit - n} left</span>
+      </div>
+      <div className="chips types" role="group" aria-label="Pitch type">
+        {PITCH_TYPES.map((t) => <button key={t} className={`chip ${type === t ? 'on' : ''}`} aria-pressed={type === t} onClick={() => setType(t)}>{t}</button>)}
+        <button className={`chip ${type === '' ? 'on' : ''}`} aria-pressed={type === ''} onClick={() => setType('')}>Unknown</button>
+      </div>
+      <input className="mph" inputMode="decimal" value={mph} onChange={(e) => setMph(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="mph" aria-label="Radar mph for this pitch" />
+      <CallButtons onCall={tap} disabled={full} />
+      {(last || msg) && (
+        <div className="saved" role="status">
+          <span>{msg || `Saved #${last.seq} · ${last.type || 'Unknown type'} · ${CALL_LABEL[last.call]}${last.mph ? ` · ${last.mph} mph` : ''}`}</span>
+          {last && <button className="btn small" onClick={() => onChange({ ...card, pitches: card.pitches.slice(0, -1) })}>Undo last</button>}
+        </div>
+      )}
+      <PitchGrid rows={rows} />
+      <div className="row lane-tools">
+        <button className="btn small" onClick={() => setShowKey(!showKey)}>Key</button>
+      </div>
+      {showKey && <div className="panel"><ScoringKey /></div>}
+      <button className="btn big primary finish" onClick={() => onChange({ ...card, done: true })}>Finish at {n} and send</button>
+    </section>
+  );
+}
+
+function SendRow({ card, onSent }: { card: HelperCard; onSent: () => void }) {
+  const [shown, setShown] = useState(false);
+  const [msg, setMsg] = useState('');
+  const text = encodeCard(card);
+  async function send() {
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `Bullpen card ${card.code}`, text });
+        onSent();
+        return;
+      }
+    } catch {
+      // Share sheet closed; fall back to copying.
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setMsg('Copied. Paste it in a text to the head coach.');
+      onSent();
+    } catch {
+      setShown(true);
+    }
+  }
+  return (
+    <div className="concern">
+      <div className="row">
+        <span className="grow"><strong>{card.code}</strong> · {card.pitches.length} pitches{card.stopped ? ' · stopped, tell the coach' : ''}{card.sentAt ? ' · sent' : ''}</span>
+        <button className="btn small primary" onClick={send}>Send to coach</button>
+        <button className="btn small ghost" onClick={() => setShown(!shown)}>Show text</button>
+      </div>
+      {msg && <p className="hint">{msg}</p>}
+      {shown && <textarea readOnly rows={6} value={text} aria-label={`Card text for ${card.code}`} onFocus={(e) => e.target.select()} />}
+    </div>
+  );
+}

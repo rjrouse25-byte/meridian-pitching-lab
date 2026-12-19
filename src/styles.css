@@ -246,3 +246,13 @@ dd { margin: 0; }
 .plan-foot { margin-top: 24px; }
 a.btn { text-decoration: none; }
 .panel.sent { opacity: .7; }
+.scale { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 10px; }
+.scale-n { font: inherit; font-weight: 800; font-size: 18px; min-height: 46px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
+.scale-n.on { background: var(--navy); color: var(--maize); border-color: var(--navy); }
+.chip.warn-chip.on { background: var(--miss); border-color: var(--miss); color: #fff; }
+.practice-set { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.practice-set label { margin: 0; }
+.practice-set input { width: 90px; }
+.arm-history { width: 100%; }
+.armbar { display: inline-block; height: 8px; background: var(--maize); border-radius: 4px; vertical-align: middle; margin-left: 6px; }
+.helper-app { padding-bottom: calc(env(safe-area-inset-bottom) + 24px); }

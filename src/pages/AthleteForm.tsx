@@ -8,6 +8,7 @@ import { buildAids } from '../lib/mnemonics';
 import { GRADES, gradeFromGradYear, gradYearFromGrade } from '../lib/grade';
 import { deleteAthlete } from '../lib/backup';
 import { STAGES } from '../lib/intake';
+import { PITCH_TYPES, prettyDate } from '../lib/bullpen';
 import type { Athlete, Hand, IntakeRecord, Level } from '../types';
 
 function blank(): Athlete {
@@ -23,6 +24,7 @@ export function AthleteForm({ id }: { id: string }) {
   const isNew = id === 'new';
   const stored = useLiveQuery<Athlete | undefined | null>(async () => (isNew ? null : (await db.athletes.get(id)) ?? null), [id]);
   const intakes = useLiveQuery<IntakeRecord[]>(async () => (isNew ? [] : db.intakes.where('athleteId').equals(id).toArray()), [id]);
+  const arm = useLiveQuery(async () => (isNew ? [] : (await db.checkins.where('athleteId').equals(id).toArray()).filter((c) => typeof c.armScale === 'number' || c.flag).sort((x, y) => y.at.localeCompare(x.at))), [id]);
   const [a, setA] = useState<Athlete | null>(isNew ? blank() : null);
   const [picking, setPicking] = useState(false);
   const [message, setMessage] = useState('');
@@ -117,6 +119,17 @@ export function AthleteForm({ id }: { id: string }) {
         {a.gradYear && grade !== null && (grade < 9 || grade > 12) && <p className="hint">Class of {a.gradYear}</p>}
       </section>
 
+      <section className="panel">
+        <h2>Pitches he throws</h2>
+        <div className="chips">
+          {PITCH_TYPES.map((t) => {
+            const on = (a.pitches ?? []).includes(t);
+            return <button key={t} type="button" className={`chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => set('pitches', on ? (a.pitches ?? []).filter((x) => x !== t) : [...(a.pitches ?? []), t])}>{t}</button>;
+          })}
+        </div>
+        <p className="hint">These are the choices on his bullpen card. Tap Save when done.</p>
+      </section>
+
       <section className="panel private">
         <h2>Memory aid</h2>
         <p className="hint">Written from his name. Private to you, never shown to players.</p>
@@ -136,6 +149,24 @@ export function AthleteForm({ id }: { id: string }) {
           <p className="hint">Type his first and last name to get a memory aid.</p>
         )}
       </section>
+
+      {!isNew && arm && arm.length > 0 && (
+        <section className="panel private">
+          <h2>Arm check-ins</h2>
+          <p className="hint">His own 0 to 10 number, newest first. For spotting trends with him, not a clearance or a diagnosis.</p>
+          <table className="table arm-history">
+            <tbody>
+              {arm.slice(0, 30).map((c) => (
+                <tr key={c.id}>
+                  <td>{prettyDate(c.date)}</td>
+                  <td><strong>{c.armScale ?? '–'}</strong> <span className="armbar" style={{ width: `${(c.armScale ?? 0) * 8}px` }} /></td>
+                  <td>{[...(c.areas ?? []), c.flag === 'pain' ? 'pain reported' : c.flag === 'restriction' ? 'restriction' : ''].filter(Boolean).join(', ')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
 
       {!isNew && intakes && intakes.length > 0 && (
         <section className="panel">
