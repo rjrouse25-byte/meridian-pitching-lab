@@ -63,7 +63,7 @@ describe('helper cards', () => {
     render(<App />);
     const user = userEvent.setup();
     expect(screen.queryByText('Roster')).toBeNull();
-    await user.type(await screen.findByLabelText('Player code from the head coach'), 'rcb');
+    await user.type(await screen.findByLabelText('Player code from the pitching coach'), 'rcb');
     await user.click(screen.getByRole('button', { name: 'Start charting' }));
     await user.type(screen.getByLabelText('Radar mph for this pitch'), '70');
     await user.click(screen.getByRole('button', { name: 'T Target' }));

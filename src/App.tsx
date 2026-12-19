@@ -87,7 +87,7 @@ function UpdateBanner() {
   );
 }
 
-/** On the head coach's phone: pulls helper cards every few seconds while the app is open. */
+/** On the pitching coach's phone: pulls helper cards every few seconds while the app is open. */
 function HelperSync() {
   const [on, setOn] = useState(() => !!teamKey());
   useEffect(() => {

@@ -52,12 +52,12 @@ export function Helper({ query = '' }: { query?: string }) {
       <header className="page-head">
         <div>
           <h1>Helper charting</h1>
-          <p className="hint">{linked ? 'Pitches go to the head coach automatically.' : 'When a pitcher finishes, send his card to the head coach.'}</p>
+          <p className="hint">{linked ? 'Pitches go to the pitching coach automatically.' : 'When a pitcher finishes, send his card to the pitching coach.'}</p>
         </div>
       </header>
       {linked && (
         <p className={`sync-line ${waiting ? 'wait' : 'ok'}`} role="status">
-          {waiting ? `${waiting} card${waiting === 1 ? '' : 's'} waiting to send${online ? '' : ', no signal. They send when it comes back.'}` : 'Everything sent to the head coach.'}
+          {waiting ? `${waiting} card${waiting === 1 ? '' : 's'} waiting to send${online ? '' : ', no signal. They send when it comes back.'}` : 'Everything sent to the pitching coach.'}
         </p>
       )}
 
@@ -74,7 +74,7 @@ export function Helper({ query = '' }: { query?: string }) {
 
       {(adding || open.length === 0) && (
         <NewCard
-          key={rosterTick}
+          rosterTick={rosterTick}
           onStart={(c) => { setCards([...loadCards(), touch(c)]); setActive(c.id); setAdding(false); }}
           onCancel={open.length ? () => setAdding(false) : undefined}
           last={cards[cards.length - 1]}
@@ -103,7 +103,8 @@ function isDone(c: HelperCard): boolean {
   return c.done === true || c.stopped;
 }
 
-function NewCard({ onStart, onCancel, last }: { onStart: (c: HelperCard) => void; onCancel?: () => void; last?: HelperCard }) {
+// rosterTick only re-renders the list when names change; it must never remount, or taps would be lost.
+function NewCard({ onStart, onCancel, last }: { onStart: (c: HelperCard) => void; onCancel?: () => void; last?: HelperCard; rosterTick?: number }) {
   const [code, setCode] = useState('');
   const roster = helperRoster();
   const [typing, setTyping] = useState(false);
@@ -126,7 +127,7 @@ function NewCard({ onStart, onCancel, last }: { onStart: (c: HelperCard) => void
         </>
       )}
       {(!roster.length || typing) && <label>
-        {roster.length ? 'His code' : 'Player code from the head coach'}
+        {roster.length ? 'His code' : 'Player code from the pitching coach'}
         <input value={code} onChange={(e) => setCode(e.target.value)} autoCapitalize="characters" autoComplete="off" aria-describedby="code-hint" />
       </label>}
       {(!roster.length || typing) && <p className="hint" id="code-hint">{ok ? `Code ${full}` : 'Three letters or numbers after P-'}</p>}
@@ -192,7 +193,7 @@ function Charting({ card, onChange }: { card: HelperCard; onChange: (c: HelperCa
       </div>
       {stopping && (
         <div className="panel stop">
-          <p><strong>Stop him now</strong> and tell the head coach right away. Saved pitches are kept.</p>
+          <p><strong>Stop him now</strong> and tell the pitching coach right away. Saved pitches are kept.</p>
           <label>What happened<textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
           <div className="row">
             <button className="btn danger" onClick={() => onChange({ ...card, stopped: true, note })}>Stop this card</button>
@@ -242,7 +243,7 @@ function SendRow({ card, onSent }: { card: HelperCard; onSent: () => void }) {
     }
     try {
       await navigator.clipboard.writeText(text);
-      setMsg('Copied. Paste it in a text to the head coach.');
+      setMsg('Copied. Paste it in a text to the pitching coach.');
       onSent();
     } catch {
       setShown(true);
