@@ -208,6 +208,7 @@ export interface PitchRecord {
   pitchType: string; // '' means unknown
   call: Call;
   mph: number | null; // measured by radar, or null
+  start?: string; // 'Windup' or 'Stretch' for this pitch; missing on older cards
   source: 'live' | 'paper';
   at: string;
 }

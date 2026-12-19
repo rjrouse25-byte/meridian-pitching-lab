@@ -82,6 +82,22 @@ export function CheckInForm({ athleteId, date, lastScale, onDone }: { athleteId:
 export const RUBBER = ['Third-base side', 'Middle', 'First-base side'];
 export const START = ['Stretch', 'Windup', 'Both'];
 export const EFFORT = ['Easy', 'Moderate', 'Game-like'];
+export const MOTIONS = ['Windup', 'Stretch'];
+
+/** Sticky Windup / Stretch switch for the next pitch. */
+export function MotionSwitch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="chips" role="group" aria-label="Windup or stretch">
+      {MOTIONS.map((m) => <button key={m} type="button" className={`chip ${value === m ? 'on' : ''}`} aria-pressed={value === m} onClick={() => onChange(m)}>{m}</button>)}
+    </div>
+  );
+}
+
+/** First pitch's motion: the card setup if it names one, otherwise windup. */
+export function firstMotion(setupStart: string | undefined, lastStart: string | undefined): string {
+  if (lastStart === 'Windup' || lastStart === 'Stretch') return lastStart;
+  return setupStart === 'Stretch' ? 'Stretch' : 'Windup';
+}
 
 export function SetupFields({ setup, onChange, effort = true }: { setup: SessionSetup; onChange: (s: SessionSetup) => void; effort?: boolean }) {
   const sel = (k: keyof SessionSetup, label: string, opts: string[]) => (
@@ -181,6 +197,7 @@ function mphText(s: Summary): string {
 export function SummaryTable({ rows, previous }: { rows: PitchRecord[]; previous?: { summary: Summary; sessions: number } | null }) {
   const s = summarize(rows);
   const types = byType(rows);
+  const motions = MOTIONS.map((m) => [m, rows.filter((r) => r.start === m)] as const).filter(([, r]) => r.length);
   return (
     <div className="summary">
       <div className="stats">
@@ -204,6 +221,25 @@ export function SummaryTable({ rows, previous }: { rows: PitchRecord[]; previous
                 <td>{x.reads ? `${x.meanMph!.toFixed(1)} / ${x.highMph} (n=${x.reads})` : '–'}</td>
               </tr>
             ))}
+          </tbody>
+        </table>
+      )}
+      {motions.length > 1 && (
+        <table className="table">
+          <thead><tr><th>Motion</th><th>n</th><th>T / scored</th><th>(T+Z) / scored</th><th>mph</th></tr></thead>
+          <tbody>
+            {motions.map(([m, r]) => {
+              const x = summarize(r);
+              return (
+                <tr key={m}>
+                  <td>{m}</td>
+                  <td>{x.thrown}</td>
+                  <td>{rate(x.targets, x.scored)}</td>
+                  <td>{rate(x.zone, x.scored)}</td>
+                  <td>{x.reads ? `${x.meanMph!.toFixed(1)} / ${x.highMph} (n=${x.reads})` : '–'}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}

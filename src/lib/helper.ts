@@ -9,6 +9,7 @@ export interface HelperPitch {
   type: string; // '' unknown
   call: Call;
   mph: number | null;
+  start?: string; // 'Windup' or 'Stretch'
 }
 
 export interface HelperCard {
@@ -51,7 +52,7 @@ export function encodeCard(c: HelperCard): string {
   const lines = [
     HEADER,
     `card|${c.id}|${clean(c.code)}|${c.date}|${clean(c.effort)}|${clean(c.start)}|${clean(c.rubber)}|${c.stopped ? 'stopped' : c.done ? 'done' : 'ok'}|${c.limit}`,
-    ...c.pitches.map((p) => `${p.seq}|${p.type || '-'}|${p.call}|${p.mph ?? '-'}`),
+    ...c.pitches.map((p) => `${p.seq}|${p.type || '-'}|${p.call}|${p.mph ?? '-'}|${p.start || '-'}`),
   ];
   if (c.note.trim()) lines.push(`note|${clean(c.note)}`);
   lines.push('end');
@@ -82,7 +83,8 @@ export function decodeCards(text: string): HelperCard[] {
       const mph = !parts[3] || parts[3] === '-' ? null : Number(parts[3]);
       if (seq < 1 || seq > BOX_LIMIT || !CALLS.includes(call) || !validMph(mph) || (type && !PITCH_TYPES.includes(type))) throw new Error(`Pitch ${seq} on ${cur.code} could not be read.`);
       if (cur.pitches.some((p) => p.seq === seq)) throw new Error(`Pitch ${seq} appears twice on ${cur.code}.`);
-      cur.pitches.push({ seq, type, call, mph });
+      const st = parts[4] === 'Windup' || parts[4] === 'Stretch' ? parts[4] : undefined;
+      cur.pitches.push(st ? { seq, type, call, mph, start: st } : { seq, type, call, mph });
     }
   }
   if (!cards.length) throw new Error('No bullpen card found in that text.');
@@ -99,6 +101,7 @@ export function toRecords(card: HelperCard, athleteId: string): { session: Pitch
   };
   const pitches = card.pitches.map((p) => ({
     id: `${session.id}:${p.seq}`, sessionId: session.id, athleteId, date: card.date, seq: p.seq, pitchType: p.type, call: p.call, mph: p.mph,
+    ...(p.start ? { start: p.start } : (card.start === 'Windup' || card.start === 'Stretch' ? { start: card.start } : {})),
     source: 'paper' as const, at: new Date().toISOString(),
   }));
   return { session, pitches };
