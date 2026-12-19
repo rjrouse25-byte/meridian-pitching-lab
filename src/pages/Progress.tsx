@@ -235,22 +235,24 @@ function Overview({ derived, byId, progress }: {
           <ol className="plist">
             {overall.map((r, i) => {
               const a = byId.get(r.athleteId)!;
+              const newGroup = i === 0 || overall[i - 1].group !== r.group;
               return (
-                <li key={r.athleteId}>
+                <li key={r.athleteId} className={newGroup && i > 0 ? 'group-start' : ''}>
                   <button className="pick" onClick={() => navigate(`/athlete/${r.athleteId}`)}>
                     <span className="rank-n">{i + 1}</span>
                     <Photo athlete={a} size={36} />
                     <span className="pname">
                       <strong>{displayName(a)}</strong>
-                      <span className="hint">Top velo {ord(r.veloPlace)} ({r.velo} mph{progress.get(r.athleteId)!.topCheck.check ? ', check' : ''}) · Target {ord(r.targetPlace)} ({Math.round((r.target / 100) * r.targetN)} of {r.targetN}, {r.target}%)</span>
+                      <span className="hint">{r.velo} mph top{progress.get(r.athleteId)!.topCheck.check ? ' (check)' : ''} · target {r.targetHits} of {r.targetN} ({r.target}%)</span>
                     </span>
+                    {newGroup && <span className="pill">Velo group {r.group}</span>}
                   </button>
                 </li>
               );
             })}
           </ol>
         )}
-        <p className="hint">Overall order is each pitcher's top fastball place and target % place averaged, counting the two equally, from each pitcher's most recent bullpens (up to 3). Target counts are small (a few per bullpen), so early on one bullpen can move a pitcher several places.{efforts.size > 1 ? ' Not everyone\'s latest radar bullpen was at the same effort, so velocity places are rough.' : ''}</p>
+        <p className="hint">Velocity first: pitchers within 2 mph of each other on top fastball share a velo group, and inside a group the higher Target % goes first. Uses each pitcher's most recent bullpens (up to 3). Other pitches will count once they're charted.{efforts.size > 1 ? ' Not everyone\'s latest radar bullpen was at the same effort, so velocity places are rough.' : ''}</p>
       </div>
     </section>
   );

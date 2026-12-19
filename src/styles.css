@@ -299,3 +299,4 @@ a.btn { text-decoration: none; }
 .stats .tile strong { font-size: 18px; }
 .stats .tile span { font-size: 13px; color: var(--muted); }
 .stats .tile .check, .check { color: var(--warn); font-weight: 600; }
+.plist > li.group-start { border-top: 2px solid var(--line); margin-top: 6px; }

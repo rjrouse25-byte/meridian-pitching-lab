@@ -413,19 +413,20 @@ export function rankChange(ids: readonly string[], progress: ReadonlyMap<string,
 }
 
 // ---------------------------------------------------------------------------
-// Overall: velocity and accuracy together, with no invented score.
-// Each pitcher's place on fastball velocity and on zone %, averaged. Ties share the average place.
+// Overall (coach's rule, Dec 19): velocity leads, Target % breaks near-ties. No weights, no score.
+// Pitchers are sorted by top fastball. A velocity group starts with the fastest remaining pitcher
+// and takes everyone within TOP_GAP mph of him. Inside a group, higher Target % goes first.
+// Other pitches are not part of this yet.
 
 export interface OverallRow {
   athleteId: string;
-  veloPlace: number;
-  targetPlace: number;
-  average: number; // (veloPlace + targetPlace) / 2, lower is better
+  group: number; // velocity group, 1 is the fastest
   velo: number;
   veloN: number;
   veloEffort: string;
   target: number;
   targetN: number;
+  targetHits: number;
   zone: number | null; // shown second, not used in the order
 }
 
@@ -444,25 +445,22 @@ export function places(values: ReadonlyMap<string, number>): Map<string, number>
   return out;
 }
 
-/** Top fastball place and Target % place, averaged. Only pitchers ranked on both (a full bullpen of scored pitches and 5 radar fastballs). */
+/** Only pitchers with both a top fastball (5 radar fastballs) and a full bullpen of calls. */
 export function rankOverall(ids: readonly string[], progress: ReadonlyMap<string, PitcherProgress>): OverallRow[] {
   const velo = new Map(rankBest(ids, progress, 'velo').map((r) => [r.athleteId, r]));
   const target = new Map(rankBest(ids, progress, 'target').map((r) => [r.athleteId, r]));
-  const both = ids.filter((id) => velo.has(id) && target.has(id));
-  const vp = places(new Map(both.map((id) => [id, velo.get(id)!.value])));
-  const tp = places(new Map(both.map((id) => [id, target.get(id)!.value])));
-  return both
-    .map((id) => ({
-      athleteId: id,
-      veloPlace: vp.get(id)!,
-      targetPlace: tp.get(id)!,
-      average: (vp.get(id)! + tp.get(id)!) / 2,
-      velo: velo.get(id)!.value,
-      veloN: velo.get(id)!.n,
-      veloEffort: progress.get(id)!.veloEffort,
-      target: target.get(id)!.value,
-      targetN: target.get(id)!.n,
-      zone: progress.get(id)!.zone.recent,
-    }))
-    .sort((a, b) => a.average - b.average || a.veloPlace - b.veloPlace);
+  const both = ids.filter((id) => velo.has(id) && target.has(id)).sort((a, b) => velo.get(b)!.value - velo.get(a)!.value);
+  const rows: OverallRow[] = [];
+  let group = 0;
+  let leader = Infinity;
+  for (const id of both) {
+    const v = velo.get(id)!;
+    const t = target.get(id)!;
+    if (leader - v.value > TOP_GAP) { group += 1; leader = v.value; }
+    rows.push({
+      athleteId: id, group, velo: v.value, veloN: v.n, veloEffort: progress.get(id)!.veloEffort,
+      target: t.value, targetN: t.n, targetHits: Math.round((t.value / 100) * t.n), zone: progress.get(id)!.zone.recent,
+    });
+  }
+  return rows.sort((a, b) => a.group - b.group || b.target - a.target || b.velo - a.velo);
 }
