@@ -5,7 +5,7 @@ import { Photo, navigate } from '../components/common';
 import { normalize } from '../lib/names';
 import type { Hand } from '../types';
 import { GRADES, gradeFromGradYear, gradeLabel } from '../lib/grade';
-import { pitcherProgress, rankOverall } from '../lib/progress';
+import { pitcherProgress, rankOverall, readStandards } from '../lib/progress';
 
 const HANDS: Array<[Hand, string]> = [['R', 'Right'], ['L', 'Left']];
 
@@ -21,7 +21,7 @@ export function Roster() {
   const place = useLiveQuery(async () => {
     const [list, sessions, pitches] = await Promise.all([db.athletes.filter((a) => !a.archived).toArray(), db.sessions.toArray(), db.pitches.toArray()]);
     const progress = new Map(list.map((a) => [a.id, pitcherProgress(a.id, sessions, pitches, [])]));
-    return new Map(rankOverall(list.map((a) => a.id), progress).map((r, i) => [r.athleteId, i + 1]));
+    return new Map(rankOverall(list.map((a) => a.id), progress, readStandards()).map((r, i) => [r.athleteId, i + 1]));
   }, []);
 
   const list = useMemo(() => {

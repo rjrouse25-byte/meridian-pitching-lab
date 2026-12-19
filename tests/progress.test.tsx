@@ -14,6 +14,7 @@ import {
   places,
   rankChange,
   rankOverall,
+  standardTier,
   topChange,
   topInfo,
   sessionPoints,
@@ -158,6 +159,22 @@ describe('progress math', () => {
     expect(overall[0]).toMatchObject({ target: null, small: true, group: 1 });
   });
 
+  it("tiers by the coach's own velo standards, Target % inside a tier", () => {
+    const st = { starter: 72, varsity: 66 };
+    expect(standardTier(72, st).tier).toBe(1);
+    expect(standardTier(70, st).tier).toBe(2);
+    expect(standardTier(60, st)).toEqual({ tier: 3, label: 'Building velo' });
+    expect(standardTier(80, { starter: null, varsity: 66 }).tier).toBe(2);
+    const C = 'demo-caleb-whitaker';
+    const { sessions, pitches } = build([
+      bullpen(A, '2026-12-01', 12, { targets: 10, mph: 66 }), // top 67: varsity tier, most targets
+      bullpen(B, '2026-12-01', 18, { targets: 2, mph: 70 }), // top 71: varsity tier
+      bullpen(C, '2026-12-01', 15, { targets: 6, mph: 72 }), // top 73: starter tier
+    ]);
+    const map = new Map([A, B, C].map((id) => [id, pitcherProgress(id, sessions, pitches, [])]));
+    expect(rankOverall([A, B, C], map, st).map((r) => [r.athleteId, r.label])).toEqual([[C, 'Varsity starter velo'], [A, 'Varsity velo'], [B, 'Varsity velo']]);
+  });
+
   it('flags a top reading that stands apart and only calls top changes past 2 mph', () => {
     expect(topInfo([70, 71, 75])).toEqual({ top: 75, next: 71, check: true });
     expect(topInfo([70, 71, 72])).toEqual({ top: 72, next: 71, check: false });
@@ -240,6 +257,24 @@ describe('progress pages', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'A to Z' }));
     await waitFor(() => expect(names()[0]).toBe('Banks'));
+  });
+
+  it('saves velo standards typed by the coach, none suggested', async () => {
+    localStorage.removeItem('velo-standards');
+    const { sessions, pitches } = build([bullpen(A, '2026-12-01', 18, { targets: 8, mph: 75 })]);
+    await db.sessions.bulkAdd(sessions);
+    await db.pitches.bulkAdd(pitches);
+    render(<App />);
+    await go('/progress');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Set velo standards' }));
+    const starter = screen.getByLabelText('Good enough to start on varsity') as HTMLInputElement;
+    expect(starter.value).toBe('');
+    await user.type(starter, '74');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Varsity starter velo')).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem('velo-standards')!)).toEqual({ starter: 74, varsity: null });
+    localStorage.removeItem('velo-standards');
   });
 
   it('hides team chips until teams are assigned', async () => {
