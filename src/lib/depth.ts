@@ -18,56 +18,74 @@ export type TeamSpots = Record<DepthRole, string[]>;
 export interface DepthChart {
   id: string; // 'main'
   teams: Record<DepthTeam, TeamSpots>;
-  games: Record<DepthTeam, number>; // games in a usual week, which sets how many arms each level needs
+  busy: Record<DepthTeam, Busy>; // the schedule's busiest stretches, which set how many arms each level needs
   draftedAt?: string | null; // when the app last filled in a first draft
   updatedAt: string;
 }
 
-// Games in a usual week until the coach enters the 2027 schedule. Changed on the board.
-export const DEFAULT_GAMES: Record<DepthTeam, number> = { Varsity: 3, JV: 3, Freshman: 2 };
+/** Most games in any 4 days in a row and in any 7 days in a row, and where those numbers came from. */
+export interface Busy { four: number; seven: number; source: string }
+
+// From the schedules on MaxPreps, read Dec 19, 2026. Varsity: the posted 2027 schedule (3 games Apr 6-8, and 4 games
+// in 7 days Mar 10-16 and Apr 20-26). JV and freshman 2027 are not posted, so last season stands in:
+// JV 2026 had 4 games Apr 20-24; freshman 2026 had 5 games Mar 23-28 with a Saturday doubleheader.
+export const DEFAULT_BUSY: Record<DepthTeam, Busy> = {
+  Varsity: { four: 3, seven: 4, source: '2027 schedule' },
+  JV: { four: 3, seven: 4, source: '2026 schedule, 2027 not posted' },
+  Freshman: { four: 3, seven: 5, source: '2026 schedule, 2027 not posted' },
+};
 
 /**
- * How many arms a level needs, from games per week and the IDHSAA rest chart (2027 rules, checked Dec 19, 2026).
- * Starters: one per game. A start of 50 or more pitches costs 2 to 3 full days of rest, so with three games in a
- * week no starter can take two of them. One spare starter at 3 or more games, for rainout doubleheaders.
- * Relievers: about 2 per game (starter limits early season: varsity rest jumps at 71, sub-varsity tops out at 70),
- * each kept under the 0-rest line (28 early, 35 or 25 later) so he can go two days running but never three. Two
- * outings a week each means relievers = games per week, at least 2. Closer: one per level.
+ * How many arms a level needs, from its busiest stretches and the IDHSAA rest chart (2027 rules, checked Dec 19, 2026).
+ * Starters: a start of 50 or more pitches costs 2 to 3 full days of rest, so each game in the busiest 4 days needs
+ * its own starter. One spare for rainouts and doubleheaders.
+ * Relief: about 2 relief outings per game. Each reliever takes at most 2 in a 7-day stretch (kept under the no-rest
+ * line, and never 3 days running), so relief arms = games in the busiest 7 days. One of them is the closer.
  */
-export function neededSpots(games: number): Record<DepthRole, number> {
-  const g = Math.max(0, Math.min(7, Math.round(games)));
-  if (g === 0) return { starters: 0, relievers: 0, closers: 0 };
-  return { starters: g + (g >= 3 ? 1 : 0), relievers: Math.max(2, g), closers: 1 };
+export function neededSpots(busy: Pick<Busy, 'four' | 'seven'>): Record<DepthRole, number> {
+  const four = clampGames(busy.four);
+  const seven = Math.max(four, clampGames(busy.seven));
+  if (seven === 0) return { starters: 0, relievers: 0, closers: 0 };
+  return { starters: four + 1, relievers: Math.max(2, seven - 1), closers: 1 };
 }
 
-export function emptyChart(now = new Date().toISOString(), games: Record<DepthTeam, number> = DEFAULT_GAMES): DepthChart {
+function clampGames(n: number): number {
+  return Math.max(0, Math.min(10, Math.round(n || 0)));
+}
+
+export function emptyChart(now = new Date().toISOString(), busy: Record<DepthTeam, Busy> = DEFAULT_BUSY): DepthChart {
   const teams = {} as Record<DepthTeam, TeamSpots>;
   for (const t of DEPTH_TEAMS) {
-    const n = neededSpots(games[t]);
+    const n = neededSpots(busy[t]);
     teams[t] = { starters: Array(n.starters).fill(''), closers: Array(n.closers).fill(''), relievers: Array(n.relievers).fill('') };
   }
-  return { id: 'main', teams, games: { ...games }, draftedAt: null, updatedAt: now };
+  return { id: 'main', teams, busy: structuredClone(busy), draftedAt: null, updatedAt: now };
 }
 
 /** Fills in anything an older saved chart did not have. */
 export function normalize(c: DepthChart): DepthChart {
   const teams = {} as Record<DepthTeam, TeamSpots>;
+  const busy = {} as Record<DepthTeam, Busy>;
   for (const t of DEPTH_TEAMS) {
     const s = c.teams?.[t] ?? ({} as Partial<TeamSpots>);
     teams[t] = { starters: [...(s.starters ?? [])], closers: [...(s.closers ?? [])], relievers: [...(s.relievers ?? [])] };
+    busy[t] = { ...DEFAULT_BUSY[t], ...(c.busy?.[t] ?? {}) };
   }
-  return { ...c, teams, games: { ...DEFAULT_GAMES, ...(c.games ?? {}) } };
+  return { ...c, teams, busy };
 }
 
 function copy(c: DepthChart): DepthChart {
   return { ...normalize(c), updatedAt: new Date().toISOString() };
 }
 
-/** Sets games per week for a level and resizes its lists to what that needs. */
-export function setGames(c: DepthChart, team: DepthTeam, games: number): DepthChart {
+/** Changes a level's busiest-stretch count (the coach's own number now) and resizes its lists to what that needs. */
+export function setBusy(c: DepthChart, team: DepthTeam, which: 'four' | 'seven', games: number): DepthChart {
   let next = copy(c);
-  next.games[team] = Math.max(0, Math.min(7, Math.round(games)));
-  const n = neededSpots(next.games[team]);
+  const b = { ...next.busy[team], [which]: clampGames(games), source: 'set by coach' };
+  if (which === 'four' && b.seven < b.four) b.seven = b.four;
+  if (which === 'seven' && b.four > b.seven) b.four = b.seven;
+  next.busy[team] = b;
+  const n = neededSpots(b);
   for (const [r] of DEPTH_ROLES) next = setCount(next, team, r, n[r]);
   return next;
 }
@@ -233,7 +251,7 @@ export function chartText(c: DepthChart, name: (id: string) => string, date: str
   c = normalize(c);
   const lines = [`Pitching depth chart (projected, ${date})`];
   for (const t of DEPTH_TEAMS) {
-    lines.push('', `${t.toUpperCase()} (${c.games[t]} games a week)`);
+    lines.push('', t.toUpperCase());
     for (const [r, label, short] of DEPTH_ROLES) {
       const list = c.teams[t][r];
       if (!list.length) continue;

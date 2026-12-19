@@ -16,7 +16,9 @@ import {
   emptyChart,
   neededSpots,
   normalize,
-  setGames,
+  setBusy,
+  type Busy,
+  type DepthTeam,
   findSpot,
   moveSpot,
   placeAt,
@@ -121,18 +123,10 @@ export function DepthChart() {
 
       {DEPTH_TEAMS.map((team) => (
         <section key={team} className="panel depth-team">
-          <div className="depth-role-head">
-            <h2>{team}</h2>
-            <div className="stepper" role="group" aria-label={`${team} games a week`}>
-              <span className="hint">Games a week</span>
-              <button className="btn small" aria-label={`Fewer ${team} games`} disabled={chart.games[team] <= 0}
-                onClick={() => save(setGames(chart, team, chart.games[team] - 1))}>−</button>
-              <strong>{chart.games[team]}</strong>
-              <button className="btn small" aria-label={`More ${team} games`} disabled={chart.games[team] >= 7}
-                onClick={() => save(setGames(chart, team, chart.games[team] + 1))}>+</button>
-            </div>
-          </div>
-          <p className="hint">{needLine(chart.games[team])}</p>
+          <h2>{team}</h2>
+          <BusyRow label="Busiest 4 days" value={chart.busy[team].four} team={team} onSet={(n) => save(setBusy(chart, team, 'four', n))} />
+          <BusyRow label="Busiest 7 days" value={chart.busy[team].seven} team={team} onSet={(n) => save(setBusy(chart, team, 'seven', n))} />
+          <p className="hint">{needLine(chart.busy[team])}</p>
           {DEPTH_ROLES.map(([role, label, short]) => {
             const list = chart.teams[team][role];
             return (
@@ -206,8 +200,9 @@ export function DepthChart() {
       {copied && <p className="hint" role="status">{copied}</p>}
       <details className="hint">
         <summary>How the counts and the draft are set</summary>
-        <p>Starters: one per game in a week, plus a spare at 3 or more games for rainout doubleheaders. Under the 2027 IDHSAA rest chart a start of 50 or more pitches costs 2 to 3 full days off (varsity before April 2: 50 to 70 pitches 2 days, 71 to 88 3 days; JV and freshman: 29 to 49 2 days, 50 to 70 3 days), so one starter can't take two games in a 3-game week.</p>
-        <p>Relievers: about two per game, each kept under the no-rest line (28 pitches before April 2) so he can go two days running but never three. Two outings a week each means one reliever per game, at least two. Closer: one per level.</p>
+        <p>Schedules (MaxPreps, read Dec 19, 2026): varsity uses the posted 2027 schedule, with 3 games on Apr 6 to 8 and 4 games in 7 days twice (Mar 10 to 16, Apr 20 to 26). JV and freshman 2027 schedules are not posted yet, so their 2026 schedules stand in: JV had 4 games Apr 20 to 24, freshman 5 games Mar 23 to 28 with a Saturday doubleheader.</p>
+        <p>Starters: one for each game in the busiest 4 days, plus a spare for rainouts and doubleheaders. Under the 2027 IDHSAA rest chart a start of 50 or more pitches costs 2 to 3 full days off (varsity before April 2: 50 to 70 pitches 2 days, 71 to 88 3 days; JV and freshman: 29 to 49 2 days, 50 to 70 3 days), so nobody starts twice in 4 days.</p>
+        <p>Relief: about two relief outings per game. Each reliever takes at most two in 7 days, kept under the no-rest line (28 pitches before April 2) and never three days running, so relief arms equal games in the busiest 7 days. One of them is the closer. A pitcher who throws on two levels combines his counts and uses the varsity rest chart.</p>
         <p>Draft: pitchers with a Best overall place fill varsity first, then JV, then freshman. The best-placed are starters, the hardest remaining fastball closes, the rest relieve. Pitchers without enough bullpen data go by grade: juniors and seniors toward varsity, sophomores JV, freshmen the freshman team, which only takes freshmen. Nobody is left off: a full level gets another reliever spot.</p>
       </details>
       <p className="hint">Numbers are recent bullpens only: top fastball at the effort shown and Target % with how many pitches they rest on. Arm check-ins never appear here.</p>
@@ -215,10 +210,23 @@ export function DepthChart() {
   );
 }
 
-function needLine(games: number): string {
-  const n = neededSpots(games);
-  if (!games) return 'No games set.';
-  return `${games} games a week needs ${n.starters} starters, ${n.closers} closer and ${n.relievers} relievers.`;
+function needLine(b: Busy): string {
+  const n = neededSpots(b);
+  if (!b.seven) return 'No games set.';
+  return `Needs ${n.starters} starters, ${n.closers} closer and ${n.relievers} relievers. Games from the ${b.source}.`;
+}
+
+function BusyRow({ label, value, team, onSet }: { label: string; value: number; team: DepthTeam; onSet: (n: number) => void }) {
+  return (
+    <div className="depth-role-head">
+      <span>{label}</span>
+      <div className="stepper" role="group" aria-label={`${team} ${label.toLowerCase()}`}>
+        <button className="btn small" aria-label={`Fewer games, ${team} ${label.toLowerCase()}`} disabled={value <= 0} onClick={() => onSet(value - 1)}>−</button>
+        <strong>{value}</strong>
+        <button className="btn small" aria-label={`More games, ${team} ${label.toLowerCase()}`} disabled={value >= 10} onClick={() => onSet(value + 1)}>+</button>
+      </div>
+    </div>
+  );
 }
 
 /** Grade, hand and the recent bullpen numbers with their counts. */

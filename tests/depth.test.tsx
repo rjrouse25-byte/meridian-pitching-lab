@@ -5,27 +5,29 @@ import { App } from '../src/App';
 import { db } from '../src/db';
 import { clearAll, deleteAthlete, exportAll, importAll } from '../src/lib/backup';
 import { seedFictional } from '../src/lib/seed';
-import { chartText, clearSpot, counts, draftChart, emptyChart, findSpot, moveSpot, neededSpots, normalize, placeAt, setCount, setGames, withoutMissing, type DraftPitcher } from '../src/lib/depth';
+import { chartText, clearSpot, counts, draftChart, emptyChart, findSpot, moveSpot, neededSpots, normalize, placeAt, setCount, setBusy, withoutMissing, type DraftPitcher } from '../src/lib/depth';
 
 describe('depth chart logic', () => {
-  it('sizes each level from games a week', () => {
-    expect(neededSpots(3)).toEqual({ starters: 4, relievers: 3, closers: 1 });
-    expect(neededSpots(2)).toEqual({ starters: 2, relievers: 2, closers: 1 });
-    expect(neededSpots(4)).toEqual({ starters: 5, relievers: 4, closers: 1 });
-    expect(neededSpots(0)).toEqual({ starters: 0, relievers: 0, closers: 0 });
+  it('sizes each level from its busiest 4 and 7 days on the schedule', () => {
+    expect(neededSpots({ four: 3, seven: 4 })).toEqual({ starters: 4, relievers: 3, closers: 1 });
+    expect(neededSpots({ four: 3, seven: 5 })).toEqual({ starters: 4, relievers: 4, closers: 1 });
+    expect(neededSpots({ four: 2, seven: 2 })).toEqual({ starters: 3, relievers: 2, closers: 1 });
+    expect(neededSpots({ four: 0, seven: 0 })).toEqual({ starters: 0, relievers: 0, closers: 0 });
     const c = emptyChart();
-    expect(counts(c)).toEqual({ spots: 21, filled: 0 });
-    expect(c.teams.Freshman.starters).toHaveLength(2);
-    const more = setGames(c, 'Freshman', 3);
-    expect(more.teams.Freshman.starters).toHaveLength(4);
-    expect(more.games.Freshman).toBe(3);
+    expect(counts(c)).toEqual({ spots: 25, filled: 0 });
+    expect(c.busy.Varsity.source).toBe('2027 schedule');
+    expect(c.teams.Freshman.relievers).toHaveLength(4);
+    const less = setBusy(c, 'Freshman', 'seven', 2);
+    expect(less.busy.Freshman).toEqual({ four: 2, seven: 2, source: 'set by coach' });
+    expect(less.teams.Freshman.starters).toHaveLength(3);
+    expect(less.teams.Freshman.relievers).toHaveLength(2);
   });
 
   it('reads an older saved chart without closers', () => {
     const old = { id: 'main', teams: { Varsity: { starters: ['a'], relievers: [] }, JV: { starters: [], relievers: [] }, Freshman: { starters: [], relievers: [] } }, updatedAt: '' } as never;
     const c = normalize(old);
     expect(c.teams.Varsity.closers).toEqual([]);
-    expect(c.games.Varsity).toBe(3);
+    expect(c.busy.Varsity.four).toBe(3);
     expect(findSpot(old, 'a')).toEqual({ team: 'Varsity', role: 'starters', index: 0 });
   });
 
@@ -39,7 +41,7 @@ describe('depth chart logic', () => {
     expect(c.teams.Varsity.closers).toEqual(['r7']);
     expect(c.teams.Varsity.relievers).toEqual(['r5', 'r6', 'r8']);
     expect(c.teams.JV.starters.slice(0, 2)).toEqual(['r9', 'r10']);
-    expect(c.teams.Freshman.starters).toEqual(['fr1', 'fr2']);
+    expect(c.teams.Freshman.starters).toEqual(['fr1', 'fr2', '', '']);
     for (const p of [...ranked, ...unranked]) expect(findSpot(c, p.id)).not.toBeNull();
     expect(c.draftedAt).toBeTruthy();
     // A sophomore never lands on the freshman team, even when JV and varsity are full: JV grows a spot.
@@ -90,7 +92,7 @@ describe('depth chart logic', () => {
   it('writes plain text with names and open spots only', () => {
     const c = placeAt(emptyChart(), { team: 'Varsity', role: 'starters', index: 0 }, 'a');
     const text = chartText(c, () => 'Mason Brooks', 'Dec 19');
-    expect(text).toContain('VARSITY (3 games a week)');
+    expect(text).toContain('VARSITY');
     expect(text).toContain('CL1  open');
     expect(text).toContain('SP1  Mason Brooks');
     expect(text).toContain('RP1  open');
@@ -111,13 +113,14 @@ describe('depth chart screen', () => {
     render(<App />);
     await user.click(await screen.findByRole('button', { name: 'Depth chart' }));
     expect(await screen.findByText(/First draft from bullpen numbers and grade/)).toBeTruthy();
-    expect(await screen.findByText('12 of 21 spots filled · 0 pitchers not placed')).toBeTruthy();
+    expect(await screen.findByText('12 of 25 spots filled · 0 pitchers not placed')).toBeTruthy();
     const saved = await waitFor(async () => { const c = await db.depth.get('main'); expect(c).toBeTruthy(); return c!; });
     // Seniors and juniors toward varsity, sophomores JV, freshmen the freshman team.
     expect(findSpot(saved, 'demo-mason-brooks')!.team).toBe('Varsity');
     expect(findSpot(saved, 'demo-diego-ramirez')!.team).toBe('JV');
     expect(findSpot(saved, 'demo-ethan-cho')!.team).toBe('Freshman');
-    expect(screen.getAllByText('3 games a week needs 4 starters, 1 closer and 3 relievers.')).toHaveLength(2);
+    expect(screen.getByText('Needs 4 starters, 1 closer and 3 relievers. Games from the 2027 schedule.')).toBeTruthy();
+    expect(screen.getByText('Needs 4 starters, 1 closer and 4 relievers. Games from the 2026 schedule, 2027 not posted.')).toBeTruthy();
 
     // Clear Varsity SP1, then put Diego there from the not-placed list.
     const first = saved.teams.Varsity.starters[0];
@@ -130,9 +133,9 @@ describe('depth chart screen', () => {
     await waitFor(async () => expect((await db.depth.get('main'))!.teams.Varsity.starters[0]).toBe('demo-diego-ramirez'));
     expect(first).not.toBe('demo-diego-ramirez');
 
-    // Fewer freshman games: fewer spots.
-    await user.click(screen.getByRole('button', { name: 'Fewer Freshman games' }));
-    await waitFor(async () => expect((await db.depth.get('main'))!.teams.Freshman.starters).toHaveLength(1));
+    // Fewer freshman games in the busiest 4 days: fewer starter spots.
+    await user.click(screen.getByRole('button', { name: 'Fewer games, Freshman busiest 4 days' }));
+    await waitFor(async () => expect((await db.depth.get('main'))!.teams.Freshman.starters).toHaveLength(3));
 
     // Redo puts everyone back on, and undo restores the coach's board.
     await user.click(screen.getByRole('button', { name: 'Redo first draft' }));
