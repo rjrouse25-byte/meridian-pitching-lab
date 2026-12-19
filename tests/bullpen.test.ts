@@ -108,8 +108,10 @@ describe('scoring', () => {
 });
 
 describe('readiness gate', () => {
-  it('needs an arm check-in today; the number itself never blocks or clears', async () => {
-    expect((await loadDay(db, A, boiseDate())).gate.status).toBe('needs-checkin');
+  it('no check-in is a reminder, not a block; the number itself never blocks or clears', async () => {
+    const before = await loadDay(db, A, boiseDate());
+    expect(before.gate.status).toBe('needs-checkin');
+    expect(before.gate.canThrow).toBe(true);
     await saveCheckIn(db, goodCheckIn(A, { armScale: 6, areas: ['Elbow'] }));
     const day = await loadDay(db, A, boiseDate());
     expect(day.gate.canThrow).toBe(true);

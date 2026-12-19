@@ -68,6 +68,31 @@ describe('helper cards', () => {
     expect((await loadDay(db, A, boiseDate())).gate.status).toBe('hold');
   });
 
+  it('helper taps names, switches between pitchers and comes back to the same card', async () => {
+    localStorage.setItem('helper.roster', JSON.stringify([['P-AAA', 'Mason B.'], ['P-BBB', 'Jack T.']]));
+    window.location.hash = '#/helper';
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: '70%' }));
+    await user.click(screen.getByRole('button', { name: 'Mason B.' }));
+    expect(await screen.findByRole('heading', { name: 'Mason B.' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'T Target' }));
+    await user.type(screen.getByLabelText('Radar mph for this pitch'), '71');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(loadCards()[0].pitches[0].mph).toBe(71);
+    await user.click(screen.getByRole('button', { name: '+ Pitcher' }));
+    await user.click(screen.getByRole('button', { name: 'Jack T.' }));
+    await user.click(await screen.findByRole('button', { name: 'O Out' }));
+    await user.click(screen.getByRole('tab', { name: /Mason B\..*1\/20/ }));
+    expect(await screen.findByText('Pitch 2')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '+ Pitcher' }));
+    await user.click(screen.getByRole('button', { name: 'Mason B.' }));
+    expect(await screen.findByText('Pitch 2')).toBeTruthy(); // same card, not a new one
+    const saved = loadCards();
+    expect(saved.map((c) => [c.code, c.pitches.length, c.effort])).toEqual([['P-AAA', 1, '70%'], ['P-BBB', 1, '70%']]);
+    localStorage.removeItem('helper.roster');
+  });
+
   it('helper screen charts a pitcher by code with no roster or tabs', async () => {
     window.location.hash = '#/helper';
     render(<App />);
