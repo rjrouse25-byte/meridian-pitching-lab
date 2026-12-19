@@ -16,6 +16,7 @@ export interface Athlete {
   throws: Hand;
   positions: string[];
   photo: Blob | null;
+  pitches?: string[]; // pitches he throws, picked on his player page
   pronunciationAudio: Blob | null;
   // Private memory aids. Never shown to athletes.
   faceCue: string;
@@ -140,21 +141,25 @@ export type RecentWork = 'none' | 'light' | 'hard' | '';
 export type RestAnswer = 'enough' | 'short' | '';
 export type Restriction = 'none' | 'yes' | '';
 
-/** A private arrival conversation. Kept apart from anything used to rank players. */
+/** A private arrival check-in. Kept apart from anything used to rank players. */
 export interface CheckIn {
   id?: number;
   athleteId: string;
   date: string; // Boise calendar date, YYYY-MM-DD
   at: string;
-  armFeel: ArmFeel; // '' means unknown
-  restriction: Restriction;
-  lastResponse: LastResponse;
-  recentWork: RecentWork;
-  pitchesElsewhereToday: number | null; // counts toward today's ceiling
-  rest: RestAnswer;
-  planReviewed: boolean;
-  coachReviewed: boolean; // coach looked at the open items and chose to follow the plan
+  armScale?: number | null; // 0 to 10 on his own scale: 0 nothing, 10 the worst. Tracked over time, never a clearance.
+  areas?: string[]; // where he feels it, only when the number is above 0
+  flag?: '' | 'pain' | 'restriction'; // pain or a restriction: no throwing, hold, athletic trainer
   note: string;
+  // Fields from the first version of the check-in, kept so older records still read correctly.
+  armFeel?: ArmFeel;
+  restriction?: Restriction;
+  lastResponse?: LastResponse;
+  recentWork?: RecentWork;
+  pitchesElsewhereToday?: number | null;
+  rest?: RestAnswer;
+  planReviewed?: boolean;
+  coachReviewed?: boolean;
 }
 
 export type ConcernKind = 'pain' | 'restriction' | 'stop' | 'sore' | 'tired' | 'other';
@@ -183,6 +188,7 @@ export interface PitchSession {
   groupId: string | null;
   lane: number; // 1 to 3, 0 for a paper-only record
   radar: boolean;
+  ceiling?: number | null; // pitches allowed for this practice, set for everyone when the card starts
   setup: SessionSetup;
   planned: string[]; // 20 slots, '' when nothing is planned
   status: 'open' | 'finished';

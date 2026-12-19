@@ -19,6 +19,8 @@ import {
   remaining,
   resolveConcern,
   saveCheckIn,
+  saveSettings,
+  getSettings,
   startGroup,
   stopAndReport,
   summarize,
@@ -32,17 +34,16 @@ const B = 'demo-jack-thornton';
 const C = 'demo-jackson-reyes';
 
 const goodCheckIn = (athleteId: string, extra: Partial<CheckIn> = {}): Omit<CheckIn, 'id' | 'at'> => ({
-  athleteId, date: boiseDate(), armFeel: 'good', restriction: 'none', lastResponse: 'normal', recentWork: 'none',
-  pitchesElsewhereToday: 0, rest: 'enough', planReviewed: true, coachReviewed: false, note: '', ...extra,
+  athleteId, date: boiseDate(), armScale: 2, areas: [], flag: '', note: '', ...extra,
 });
 
-async function approve(athleteId: string, ceiling: number | null) {
-  const at = new Date().toISOString();
-  await db.plans.put({ athleteId, ceiling, pitches: ['Fastball', 'Changeup'], setup: { rubber: 'Middle', start: 'Stretch', surface: 'Mound', distance: '60.5', effort: 'Moderate' }, note: '', approvedAt: at, updatedAt: at });
+// The practice-wide limit lives on this device; each card copies it when it starts.
+function limit(ceiling: number) {
+  saveSettings({ ceiling, effort: 'Moderate' });
 }
 
-async function ready(athleteId: string, ceiling: number | null = 20) {
-  await approve(athleteId, ceiling);
+async function ready(athleteId: string, ceiling = 20) {
+  limit(ceiling);
   await saveCheckIn(db, goodCheckIn(athleteId));
 }
 
@@ -107,47 +108,52 @@ describe('scoring', () => {
 });
 
 describe('readiness gate', () => {
-  it('Good alone never enables throwing, and a missing plan means no live throwing', async () => {
-    await saveCheckIn(db, goodCheckIn(A));
-    expect((await loadDay(db, A, boiseDate())).gate.status).toBe('no-plan');
-    await approve(A, null);
-    expect((await loadDay(db, A, boiseDate())).gate.canThrow).toBe(false);
-    await approve(A, 12);
-    expect((await loadDay(db, A, boiseDate())).gate.canThrow).toBe(true);
-  });
-
-  it('unknown answers need review before throwing', async () => {
-    await approve(A, 20);
-    await saveCheckIn(db, goodCheckIn(A, { lastResponse: '', pitchesElsewhereToday: null }));
-    const g = (await loadDay(db, A, boiseDate())).gate;
-    expect(g.status).toBe('review');
-    expect(g.canThrow).toBe(false);
+  it('needs an arm check-in today; the number itself never blocks or clears', async () => {
+    expect((await loadDay(db, A, boiseDate())).gate.status).toBe('needs-checkin');
+    await saveCheckIn(db, goodCheckIn(A, { armScale: 6, areas: ['Elbow'] }));
+    const day = await loadDay(db, A, boiseDate());
+    expect(day.gate.canThrow).toBe(true);
+    expect(day.todayScale).toBe(6);
+    expect(day.todayAreas).toEqual(['Elbow']);
   });
 
   it('pain adds a hold that a new check-in cannot clear; only a recorded return clears it', async () => {
-    await approve(A, 20);
-    await saveCheckIn(db, goodCheckIn(A, { armFeel: 'pain' }));
+    await saveCheckIn(db, goodCheckIn(A, { flag: 'pain', areas: ['Shoulder'], armScale: 5 }));
     expect((await loadDay(db, A, boiseDate())).gate.status).toBe('hold');
     await saveCheckIn(db, goodCheckIn(A));
     expect((await loadDay(db, A, boiseDate())).gate.canThrow).toBe(false);
     const c = (await db.concerns.toArray())[0];
+    expect(c.note).toContain('Shoulder');
     expect(c.followUpDate > c.date).toBe(true);
     await expect(resolveConcern(db, c.id!, '  ')).rejects.toThrow();
     await resolveConcern(db, c.id!, 'Athletic trainer cleared after evaluation');
-    // Still not today: a pain check-in earlier today means no throwing today.
+    // Still not today: pain at check-in earlier today means no throwing today.
     expect((await loadDay(db, A, boiseDate())).gate.status).toBe('not-today');
   });
 
-  it('a restriction or a questionnaire hold overrides the plan', async () => {
-    await approve(A, 20);
-    await saveCheckIn(db, goodCheckIn(A, { restriction: 'yes' }));
+  it('a restriction or a questionnaire hold stops throwing', async () => {
+    await saveCheckIn(db, goodCheckIn(A, { flag: 'restriction' }));
     expect((await loadDay(db, A, boiseDate())).gate.status).toBe('hold');
     const g = gate({
-      plan: { athleteId: B, ceiling: 20, pitches: [], setup: { rubber: '', start: '', surface: '', distance: '', effort: '' }, note: '', approvedAt: 'x', updatedAt: 'x' },
       checkinsToday: [{ ...goodCheckIn(B), at: 'x' }], concerns: [],
       intakes: [{ athleteId: B, matchName: '', importedAt: 'x', submittedAt: '', fields: {}, proposal: { stage: null, hold: true, reasons: [], flags: [] }, status: 'proposed', approvedStage: null, approvedHold: false, approvedAt: null, fingerprint: 'f' }],
     });
     expect(g.status).toBe('hold');
+  });
+
+  it('reads first-version check-ins: sore meant no throwing that day', async () => {
+    await db.checkins.add({ athleteId: A, date: boiseDate(), at: new Date().toISOString(), armFeel: 'sore', note: '' });
+    expect((await loadDay(db, A, boiseDate())).gate.status).toBe('not-today');
+  });
+
+  it('tracks the last number from an earlier day', async () => {
+    await db.checkins.add({ athleteId: A, date: '2026-12-01', at: '2026-12-01T20:00:00Z', armScale: 3, note: '' });
+    expect((await loadDay(db, A, boiseDate())).lastScale).toBe(3);
+  });
+
+  it('practice settings default to 20 pitches', () => {
+    localStorage.removeItem('practice.settings');
+    expect(getSettings()).toEqual({ ceiling: 20, effort: '' });
   });
 });
 
@@ -204,11 +210,13 @@ describe('live bullpen', () => {
     expect(saved).toBe(9);
   });
 
-  it('pitches reported elsewhere today count toward the ceiling', async () => {
-    await approve(A, 12);
-    await saveCheckIn(db, goodCheckIn(A, { pitchesElsewhereToday: 10 }));
-    const day = await loadDay(db, A, boiseDate());
-    expect(remaining(0, day.usedToday, 12, !day.gate.canThrow)).toBe(2);
+  it('a card keeps the limit it started with', async () => {
+    await ready(A, 5);
+    const g = await startGroup(db, [A]);
+    limit(20);
+    const [s] = await db.sessions.where('groupId').equals(g).toArray();
+    expect(s.ceiling).toBe(5);
+    expect(s.setup.effort).toBe('Moderate');
   });
 
   it('a double tap cannot save the same pitch number twice', async () => {
@@ -290,8 +298,8 @@ describe('paper cards', () => {
   });
 
   it('records actual work even over the ceiling or on hold, and the hold stays', async () => {
-    await approve(A, 5);
-    await saveCheckIn(db, goodCheckIn(A, { armFeel: 'pain' }));
+    limit(5);
+    await saveCheckIn(db, goodCheckIn(A, { flag: 'pain' }));
     const sid = await newPaperSession(db, A, boiseDate());
     const s = (await db.sessions.get(sid))!;
     const rows = paper(Array.from({ length: 8 }, (_, i) => [i + 1, 'Fastball', 'T', ''] as [number, string, Call, string]));
@@ -352,7 +360,6 @@ describe('database and backups', () => {
     const rows: PitchRecord[] = await db.pitches.toArray();
     expect(rows.length).toBe(1);
     expect(rows[0].mph).toBe(72);
-    expect(await db.plans.count()).toBe(1);
     expect(await db.checkins.count()).toBe(1);
     expect(await db.memory.count()).toBe(1);
     expect((await db.athletes.get(A))?.photo).toBeTruthy();

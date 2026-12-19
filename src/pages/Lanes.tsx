@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { db, displayName } from '../db';
 import { Photo, navigate } from '../components/common';
-import { CallButtons, CheckInForm, PitchGrid, PlanForm, ScoringKey, SetupFields, SummaryTable, setupLine } from '../components/practice';
+import { CallButtons, CheckInForm, PitchGrid, ScoringKey, SetupFields, SummaryTable, setupLine } from '../components/practice';
 import {
   BOX_LIMIT,
   CALL_LABEL,
@@ -32,8 +32,7 @@ interface Lane {
 /** Card progress: "7 / 20", or "7 / 12" when a lower individual ceiling applies. */
 export function progress(l: Lane): string {
   const used = l.rows.length;
-  const ceiling = l.day.plan?.approvedAt ? (l.day.plan.ceiling ?? null) : null;
-  if (ceiling === null) return `${used} / –`;
+  const ceiling = l.session.ceiling ?? BOX_LIMIT;
   return `${used} / ${used + remaining(used, l.day.usedToday, ceiling, false)}`;
 }
 
@@ -87,7 +86,7 @@ export function Lanes({ groupId }: { groupId: string }) {
 
 function LaneView({ lane }: { lane: Lane }) {
   const { session: s, athlete: a, rows, day } = lane;
-  const choices = day.plan?.pitches.length ? day.plan.pitches : PITCH_TYPES;
+  const choices: string[] = a?.pitches?.length ? a.pitches : PITCH_TYPES;
   const nextSeq = rows.reduce((m, r) => Math.max(m, r.seq), 0) + 1;
   const plannedNext = s.planned[nextSeq - 1] ?? '';
   const [type, setTypeState] = useState<string>(() => localStorage.getItem(typeKey(s.id)) ?? (plannedNext || choices[0] || ''));
@@ -95,7 +94,7 @@ function LaneView({ lane }: { lane: Lane }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [last, setLast] = useState<PitchRecord | null>(null);
-  const [panel, setPanel] = useState<'' | 'stop' | 'setup' | 'plan' | 'checkin' | 'pplan' | 'key' | 'notes'>('');
+  const [panel, setPanel] = useState<'' | 'stop' | 'setup' | 'checkin' | 'pplan' | 'key' | 'notes'>('');
   const [editSeq, setEditSeq] = useState<number | null>(null);
   const prevNext = useRef(nextSeq);
 
@@ -113,7 +112,7 @@ function LaneView({ lane }: { lane: Lane }) {
   });
 
   const isToday = s.date === boiseDate();
-  const left = remaining(rows.length, day.usedToday, day.plan?.ceiling ?? null, !day.gate.canThrow);
+  const left = remaining(rows.length, day.usedToday, s.ceiling ?? BOX_LIMIT, !day.gate.canThrow);
   const live = s.status === 'open' && isToday && left > 0;
 
   async function tap(call: Call) {
@@ -174,13 +173,11 @@ function LaneView({ lane }: { lane: Lane }) {
           <StatusPill day={day} /> <span>Live entry is off.</span>
           <ul className="reasons">{day.gate.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
           <div className="row">
-            {(day.gate.status === 'needs-checkin' || day.gate.status === 'review') && <button className="btn" onClick={() => setPanel('checkin')}>Check in</button>}
-            {day.gate.status === 'no-plan' && <button className="btn" onClick={() => setPanel('plan')}>Approve plan</button>}
+            {day.gate.status === 'needs-checkin' && <button className="btn primary" onClick={() => setPanel('checkin')}>Arm check-in</button>}
           </div>
         </div>
       )}
-      {panel === 'checkin' && <CheckInForm athleteId={a.id} date={s.date} onDone={() => setPanel('')} />}
-      {panel === 'plan' && <PlanForm athleteId={a.id} plan={day.plan} onDone={() => setPanel('')} />}
+      {panel === 'checkin' && <CheckInForm athleteId={a.id} date={s.date} lastScale={day.lastScale} onDone={() => setPanel('')} />}
 
       {s.status === 'open' && day.gate.canThrow && (
         <>
