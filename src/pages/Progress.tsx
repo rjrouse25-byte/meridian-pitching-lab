@@ -59,8 +59,8 @@ export function Progress() {
       weeks: weeklyZone(members, data.progress),
       best: rankBest(ids, data.progress, metric),
       overall: rankOverall(ids, data.progress),
-      hardest: rankBest(ids, data.progress, 'velo')[0] ?? null,
-      accurate: rankBest(ids, data.progress, 'target')[0] ?? null,
+      hardest: leader(rankBest(ids, data.progress, 'velo')),
+      accurate: leader(rankBest(ids, data.progress, 'target')),
       improved: rankChange(ids, data.progress, metric, 'improved'),
       dropping: rankChange(ids, data.progress, metric, 'dropping'),
     };
@@ -116,10 +116,10 @@ export function Progress() {
                 <button key={k} className={`chip ${metric === k ? 'on' : ''}`} onClick={() => setMetric(k)}>{label}</button>
               ))}
             </div>
-            <RankList title="Best lately" rows={derived.best.map((r) => ({ id: r.athleteId, main: `${r.value}${u}`, sub: isVelo ? `best of ${r.n} radar fastballs${data.progress.get(r.athleteId)!.topCheck.check ? `; check it, next best ${data.progress.get(r.athleteId)!.topCheck.next}` : ''}` : `${r.n} pitches` }))} byId={byId} empty="Nobody has enough pitches yet (one full bullpen)." />
+            <RankList title="Best lately" rows={derived.best.map((r) => ({ id: r.athleteId, main: `${r.value}${u}`, sub: (isVelo ? `best of ${r.n} radar reading${r.n === 1 ? '' : 's'}${data.progress.get(r.athleteId)!.topCheck.check ? `; check it, next best ${data.progress.get(r.athleteId)!.topCheck.next}` : ''}` : `${r.n} pitches`) + (r.small ? ' · small sample' : '') }))} byId={byId} empty="No charted pitches yet." />
             <RankList title="Most improved" rows={derived.improved.slice(0, 5).map((r) => ({ id: r.athleteId, main: `+${r.value}${du}`, sub: r.change.direction === 'up' ? 'beyond normal bounce' : 'could still be normal bounce' }))} byId={byId} empty={`Needs ${MIN_BULLPENS_FOR_TREND} bullpens per pitcher.`} />
             <RankList title="Dropping the most" rows={derived.dropping.slice(0, 5).map((r) => ({ id: r.athleteId, main: `${r.value}${du}`, sub: r.change.direction === 'down' ? 'beyond normal bounce' : 'could still be normal bounce' }))} byId={byId} empty={`Needs ${MIN_BULLPENS_FOR_TREND} bullpens per pitcher.`} />
-            {unranked.length > 0 && <p className="hint">Not ranked yet: {unranked.map((a) => displayName(a)).join(', ')}.</p>}
+            {unranked.length > 0 && <p className="hint">No {isVelo ? 'radar readings' : 'calls'} yet: {unranked.map((a) => displayName(a)).join(', ')}.</p>}
             <p className="hint">Change is against each pitcher's own earlier bullpens. Velocity is compared only at the same effort, and older, stronger players usually throw harder, so lean on change over raw speed. Arm check-ins are never ranked.</p>
           </section>
         </>
@@ -213,7 +213,7 @@ function Overview({ derived, byId, progress }: {
           {hardest ? (
             <>
               <strong>{displayName(byId.get(hardest.athleteId)!)}</strong>
-              <span>{hardest.value} mph top fastball{progress.get(hardest.athleteId)!.veloAvg !== null && `, ${progress.get(hardest.athleteId)!.veloAvg} average`} · {hardest.n} radar fastballs{progress.get(hardest.athleteId)!.veloEffort && ` at ${progress.get(hardest.athleteId)!.veloEffort}`}</span>
+              <span>{hardest.value} mph top fastball{progress.get(hardest.athleteId)!.veloAvg !== null && `, ${progress.get(hardest.athleteId)!.veloAvg} average`} · {hardest.n} radar reading{hardest.n === 1 ? '' : 's'}{progress.get(hardest.athleteId)!.veloEffort && ` at ${progress.get(hardest.athleteId)!.veloEffort}`}{hardest.small ? ' · small sample' : ''}</span>
               {progress.get(hardest.athleteId)!.topCheck.check && <span className="check">Check that top: his next best was {progress.get(hardest.athleteId)!.topCheck.next}</span>}
             </>
           ) : <span>Needs 5 radar fastballs</span>}
@@ -223,7 +223,7 @@ function Overview({ derived, byId, progress }: {
           {accurate ? (
             <>
               <strong>{displayName(byId.get(accurate.athleteId)!)}</strong>
-              <span>{accurate.value}% on target · {Math.round((accurate.value / 100) * accurate.n)} of {accurate.n} pitches{progress.get(accurate.athleteId)!.zone.recent !== null && ` · zone ${progress.get(accurate.athleteId)!.zone.recent}%`}</span>
+              <span>{accurate.value}% on target · {Math.round((accurate.value / 100) * accurate.n)} of {accurate.n} pitches{progress.get(accurate.athleteId)!.zone.recent !== null && ` · zone ${progress.get(accurate.athleteId)!.zone.recent}%`}{accurate.small ? ' · small sample' : ''}</span>
             </>
           ) : <span>Needs one full bullpen</span>}
         </button>
@@ -244,16 +244,16 @@ function Overview({ derived, byId, progress }: {
                     <Photo athlete={a} size={36} />
                     <span className="pname">
                       <strong>{displayName(a)}</strong>
-                      <span className="hint">{r.velo} mph top{progress.get(r.athleteId)!.topCheck.check ? ' (check)' : ''} · target {r.targetHits} of {r.targetN} ({r.target}%)</span>
+                      <span className="hint">{r.velo !== null ? `${r.velo} mph top${progress.get(r.athleteId)!.topCheck.check ? ' (check)' : ''}` : 'no radar yet'} · {r.target !== null ? `target ${r.targetHits} of ${r.targetN} (${r.target}%)` : 'no calls yet'}{r.small ? ' · small sample' : ''}</span>
                     </span>
-                    {newGroup && <span className="pill">Velo group {r.group}</span>}
+                    {newGroup && <span className="pill">{r.group ? `Velo group ${r.group}` : 'No radar yet'}</span>}
                   </button>
                 </li>
               );
             })}
           </ol>
         )}
-        <p className="hint">Velocity first: pitchers within 2 mph of each other on top fastball share a velo group, and inside a group the higher Target % goes first. Uses each pitcher's most recent bullpens (up to 3). Other pitches will count once they're charted.{efforts.size > 1 ? ' Not everyone\'s latest radar bullpen was at the same effort, so velocity places are rough.' : ''}</p>
+        <p className="hint">Velocity first: pitchers within 2 mph of each other on top fastball share a velo group, and inside a group the higher Target % goes first. Uses each pitcher's most recent bullpens (up to 3). Velocity counts fastballs plus pitches with no type tapped. Small sample means under 20 calls or under 5 radar readings. Other pitches will count once they're charted.{efforts.size > 1 ? ' Not everyone\'s latest radar bullpen was at the same effort, so velocity places are rough.' : ''}</p>
       </div>
     </section>
   );
@@ -263,4 +263,9 @@ function Overview({ derived, byId, progress }: {
 function shownGroups(athletes: readonly Athlete[]): Array<[GroupKey, string]> {
   const levels = new Set(athletes.map((a) => a.level).filter(Boolean));
   return GROUPS.filter(([k]) => k === 'all' || k.startsWith('g') || levels.has(k as Athlete['level']));
+}
+
+/** The leader from full samples when there is one; otherwise the best small sample, labelled. */
+function leader<T extends { small?: boolean }>(rows: T[]): T | null {
+  return rows.find((r) => !r.small) ?? rows[0] ?? null;
 }
