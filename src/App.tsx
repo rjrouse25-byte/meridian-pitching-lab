@@ -24,6 +24,7 @@ const TABS: Array<[string, string]> = [
   ['/chart', 'Chart'],
   ['/practice', 'Practice'],
   ['/progress', 'Stats'],
+  ['/depth', 'Depth'],
   ['/train', 'Names'],
   ['/intake', 'History'],
   ['/settings', 'Settings'],
@@ -63,7 +64,7 @@ export function App() {
     );
   }
 
-  const active = athleteMatch ? '/roster' : path === '/depth' ? '/progress' : TABS.find(([p]) => route.startsWith(p))?.[0] ?? '/roster';
+  const active = athleteMatch ? '/roster' : TABS.find(([p]) => route.startsWith(p))?.[0] ?? '/roster';
 
   return (
     <div className="app">
