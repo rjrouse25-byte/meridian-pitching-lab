@@ -207,6 +207,15 @@ describe('progress pages', () => {
     expect(screen.getByRole('img', { name: 'Target and zone percent by bullpen' })).toBeTruthy();
   });
 
+  it('hides team chips until teams are assigned', async () => {
+    await db.athletes.toCollection().modify({ level: '' });
+    render(<App />);
+    await go('/progress');
+    expect(await screen.findByRole('heading', { name: 'By grade' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Varsity' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Juniors' }).length).toBeGreaterThan(0);
+  });
+
   it('switches to a group with no bullpens', async () => {
     render(<App />);
     await go('/progress');

@@ -54,7 +54,8 @@ export function Progress() {
     return {
       members,
       summary: groupSummary(group, GROUPS.find(([k]) => k === group)![1], data.athletes, data.progress),
-      breakdown: GROUPS.filter(([k]) => k !== 'all').map(([k, label]) => groupSummary(k, label, data.athletes, data.progress)),
+      groups: shownGroups(data.athletes),
+      breakdown: shownGroups(data.athletes).filter(([k]) => k !== 'all').map(([k, label]) => groupSummary(k, label, data.athletes, data.progress)),
       weeks: weeklyZone(members, data.progress),
       best: rankBest(ids, data.progress, metric),
       overall: rankOverall(ids, data.progress),
@@ -76,7 +77,7 @@ export function Progress() {
     <div>
       <header className="page-head"><h1>Staff stats</h1></header>
       <div className="chips">
-        {GROUPS.map(([k, label]) => (
+        {derived.groups.map(([k, label]) => (
           <button key={k} className={`chip ${group === k ? 'on' : ''}`} onClick={() => setGroup(k)}>{label}</button>
         ))}
       </div>
@@ -125,7 +126,7 @@ export function Progress() {
       )}
 
       <section className="panel">
-        <h2>By team and grade</h2>
+        <h2>{derived.groups.some(([k]) => !k.startsWith('g') && k !== 'all') ? 'By team and grade' : 'By grade'}</h2>
         <table className="table">
           <thead><tr><th>Group</th><th className="right">Target %</th><th className="right">FB mph</th><th className="right">Up / steady / down</th></tr></thead>
           <tbody>
@@ -256,4 +257,10 @@ function Overview({ derived, byId, progress }: {
       </div>
     </section>
   );
+}
+
+/** Team chips appear only once teams are assigned; during evaluation everyone is one staff, by grade. */
+function shownGroups(athletes: readonly Athlete[]): Array<[GroupKey, string]> {
+  const levels = new Set(athletes.map((a) => a.level).filter(Boolean));
+  return GROUPS.filter(([k]) => k === 'all' || k.startsWith('g') || levels.has(k as Athlete['level']));
 }
