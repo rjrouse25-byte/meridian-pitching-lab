@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { db, displayName } from '../db';
-import { Photo, navigate } from '../components/common';
+import { Photo } from '../components/common';
 import { gradeFromGradYear, gradeLabel } from '../lib/grade';
 import { boiseDate, prettyDate } from '../lib/bullpen';
 import { pitcherProgress, rankOverall, readStandards, type PitcherProgress } from '../lib/progress';
@@ -43,18 +43,24 @@ function useBoard() {
     ]);
     const progress = new Map<string, PitcherProgress>();
     for (const a of athletes) progress.set(a.id, pitcherProgress(a.id, sessions, pitches, []));
-    const place = new Map(rankOverall(athletes.map((a) => a.id), progress, readStandards()).map((r, i) => [r.athleteId, i + 1]));
+    const rows = rankOverall(athletes.map((a) => a.id), progress, readStandards());
+    const place = new Map(rows.map((r, i) => [r.athleteId, i + 1]));
+    const info: Info = new Map(rows.map((r) => [r.athleteId, { tier: TIERS.has(r.label) ? r.label : '', small: r.small }]));
     // Best overall order first, then pitchers without enough bullpen data, A to Z.
     athletes.sort((x, y) => (place.get(x.id) ?? Infinity) - (place.get(y.id) ?? Infinity)
       || x.lastName.localeCompare(y.lastName) || x.firstName.localeCompare(y.firstName));
     // First visit: the board opens with a first draft already filled in.
     const fresh = !saved;
     const chart = fresh ? draftChart(emptyChart(), draftInput(athletes, progress, place)) : withoutMissing(normalize(saved), new Set(athletes.map((a) => a.id)));
-    return { athletes, progress, place, chart, fresh };
+    return { athletes, progress, place, info, chart, fresh };
   }, []);
 }
 
 type Picking = { spot: Spot } | { athleteId: string } | null;
+type View = 'all' | DepthTeam;
+type Info = Map<string, { tier: string; small: boolean }>;
+const TIERS = new Set(['Varsity starter velo', 'Varsity velo', 'Building velo']);
+const SHORT_GRADE: Record<string, string> = { Freshman: 'Fr', Sophomore: 'So', Junior: 'Jr', Senior: 'Sr' };
 
 function draftInput(athletes: Athlete[], progress: Map<string, PitcherProgress>, place: Map<string, number>) {
   return athletes.map((a) => ({
@@ -71,16 +77,22 @@ export function DepthChart() {
   const [picking, setPicking] = useState<Picking>(null);
   const [copied, setCopied] = useState('');
   const [undo, setUndo] = useState<Chart | null>(null);
+  const [view, setViewState] = useState<View>(() => {
+    const v = localStorage.getItem('depth-view');
+    return v === 'Varsity' || v === 'JV' || v === 'Freshman' ? v : 'all';
+  });
+  const setView = (v: View) => { setViewState(v); localStorage.setItem('depth-view', v); };
   useEffect(() => { try { window.scrollTo(0, 0); } catch { /* not in tests */ } }, [picking]);
   useEffect(() => { if (data?.fresh) void db.depth.put(data.chart); }, [data]);
   if (!data) return null;
-  const { athletes, progress, place, chart } = data;
-  const redraft = () => { setUndo(chart); save(draftChart(chart, draftInput(athletes, progress, place))); };
+  const { athletes, progress, place, info, chart } = data;
   const byId = new Map(athletes.map((a) => [a.id, a]));
   const save = (next: Chart) => { void db.depth.put(next); };
+  const redraft = () => { setUndo(chart); save(draftChart(chart, draftInput(athletes, progress, place))); };
   const { spots, filled } = counts(chart);
   const unplaced = athletes.filter((a) => !findSpot(chart, a.id));
   const charted = athletes.filter((a) => (progress.get(a.id)?.bullpens ?? 0) > 0).length;
+  const line = (a: Athlete) => numbersLine(a, progress.get(a.id), place.get(a.id));
 
   const share = async () => {
     const text = chartText(chart, (id) => (byId.get(id) ? displayName(byId.get(id)!) : 'open'), prettyDate(boiseDate()));
@@ -93,7 +105,7 @@ export function DepthChart() {
 
   if (picking) {
     return 'spot' in picking ? (
-      <PickPitcher spot={picking.spot} chart={chart} athletes={athletes} progress={progress} place={place}
+      <PickPitcher spot={picking.spot} chart={chart} athletes={athletes} line={line} info={info}
         onPick={(id) => { save(placeAt(chart, picking.spot, id)); setPicking(null); }}
         onClear={() => { save(clearSpot(chart, picking.spot)); setPicking(null); }}
         onCancel={() => setPicking(null)} />
@@ -104,36 +116,44 @@ export function DepthChart() {
     );
   }
 
+  const teams = view === 'all' ? DEPTH_TEAMS : [view];
+
   return (
     <div>
       <header className="page-head">
         <h1>Depth chart</h1>
-        <button className="btn small" onClick={() => navigate('/progress')}>Stats</button>
+        <button className="btn small" onClick={redraft}>Redo draft</button>
       </header>
-      <p className="draft-note">
-        {chart.draftedAt ? `First draft from bullpen numbers and grade, made ${prettyDate(chart.draftedAt.slice(0, 10))}. ` : 'Projected. '}
-        Every spot is yours to change, and roles stay open as pitchers develop.
-        {charted < athletes.length && ` ${charted} of ${athletes.length} pitchers have a charted bullpen so far, so most spots are still a guess.`}
-      </p>
-      <div className="row">
-        <button className="btn small" onClick={redraft}>Redo first draft</button>
-        {undo && <button className="btn small ghost" onClick={() => { save(undo); setUndo(null); }}>Undo redo</button>}
-      </div>
-      <p className="count">{filled} of {spots} spots filled · {unplaced.length} pitcher{unplaced.length === 1 ? '' : 's'} not placed</p>
+      {undo && (
+        <div className="row"><span className="hint">Draft redone.</span><button className="btn small ghost" onClick={() => { save(undo); setUndo(null); }}>Undo</button></div>
+      )}
 
-      {DEPTH_TEAMS.map((team) => (
+      <div className="depth-levels" role="group" aria-label="Levels">
+        {DEPTH_TEAMS.map((t) => {
+          const all = DEPTH_ROLES.flatMap(([r]) => chart.teams[t][r]);
+          return (
+            <button key={t} className={`depth-level ${view === t ? 'on' : ''}`} onClick={() => setView(view === t ? 'all' : t)} aria-pressed={view === t}>
+              <strong>{t}</strong>
+              <span>{all.filter(Boolean).length} of {all.length}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="count">
+        {view === 'all' ? `${filled} of ${spots} spots filled · ` : ''}{unplaced.length ? `${unplaced.length} not placed` : 'every pitcher placed'}
+        {charted < athletes.length && ` · ${charted} of ${athletes.length} have a charted bullpen`}
+      </p>
+
+      {teams.map((team) => (
         <section key={team} className="panel depth-team">
           <h2>{team}</h2>
-          <BusyRow label="Busiest 4 days" value={chart.busy[team].four} team={team} onSet={(n) => save(setBusy(chart, team, 'four', n))} />
-          <BusyRow label="Busiest 7 days" value={chart.busy[team].seven} team={team} onSet={(n) => save(setBusy(chart, team, 'seven', n))} />
-          <p className="hint">{needLine(chart.busy[team])}</p>
           {DEPTH_ROLES.map(([role, label, short]) => {
             const list = chart.teams[team][role];
             return (
               <div key={role} className="depth-role">
                 <div className="depth-role-head">
                   <h3>{label}</h3>
-                  <div className="stepper" role="group" aria-label={`${team} ${label.toLowerCase()} spots`}>
+                  <div className="stepper small" role="group" aria-label={`${team} ${label.toLowerCase()} spots`}>
                     <button className="btn small" aria-label={`Fewer ${team} ${label.toLowerCase()}`} disabled={list.length === 0}
                       onClick={() => save(setCount(chart, team, role, list.length - 1))}>−</button>
                     <strong aria-live="polite">{list.length}</strong>
@@ -150,10 +170,11 @@ export function DepthChart() {
                       {a ? (
                         <>
                           <button className="depth-who" onClick={() => setPicking({ spot })} aria-label={`${spotLabel(spot)}: ${displayName(a)}. Change`}>
-                            <Photo athlete={a} size={44} />
+                            <Photo athlete={a} size={40} />
                             <span className="depth-text">
                               <strong>{displayName(a)}</strong>
-                              <span className="hint">{numbersLine(a, progress.get(a.id), place.get(a.id))}</span>
+                              <span className="hint">{line(a)}</span>
+                              <Tags info={info.get(a.id)} />
                             </span>
                           </button>
                           <span className="depth-moves">
@@ -172,26 +193,30 @@ export function DepthChart() {
               </div>
             );
           })}
+          <details className="depth-schedule">
+            <summary>{needLine(chart.busy[team])}</summary>
+            <BusyRow label="Busiest 4 days" value={chart.busy[team].four} team={team} onSet={(n) => save(setBusy(chart, team, 'four', n))} />
+            <BusyRow label="Busiest 7 days" value={chart.busy[team].seven} team={team} onSet={(n) => save(setBusy(chart, team, 'seven', n))} />
+            <p className="hint">Games from the {chart.busy[team].source}. Changing these resizes {team}.</p>
+          </details>
         </section>
       ))}
 
-      <section className="panel">
-        <h2>Not placed ({unplaced.length})</h2>
-        {unplaced.length === 0 ? <p className="hint">Every pitcher has a spot.</p> : (
-          <>
-            <p className="hint">Best overall order first. Tap one to give him a spot.</p>
-            {unplaced.map((a) => (
-              <button key={a.id} className="depth-who row-pick" onClick={() => setPicking({ athleteId: a.id })}>
-                <Photo athlete={a} size={44} />
-                <span className="depth-text">
-                  <strong>{displayName(a)}</strong>
-                  <span className="hint">{numbersLine(a, progress.get(a.id), place.get(a.id))}</span>
-                </span>
-              </button>
-            ))}
-          </>
-        )}
-      </section>
+      {unplaced.length > 0 && (
+        <section className="panel">
+          <h2>Not placed ({unplaced.length})</h2>
+          {unplaced.map((a) => (
+            <button key={a.id} className="depth-who row-pick" onClick={() => setPicking({ athleteId: a.id })}>
+              <Photo athlete={a} size={40} />
+              <span className="depth-text">
+                <strong>{displayName(a)}</strong>
+                <span className="hint">{line(a)}</span>
+                <Tags info={info.get(a.id)} />
+              </span>
+            </button>
+          ))}
+        </section>
+      )}
 
       <div className="row no-print">
         <button className="btn" onClick={() => void share()} disabled={filled === 0}>Send to coaches</button>
@@ -200,20 +225,31 @@ export function DepthChart() {
       {copied && <p className="hint" role="status">{copied}</p>}
       <details className="hint">
         <summary>How the counts and the draft are set</summary>
+        <p>{chart.draftedAt ? `First draft made ${prettyDate(chart.draftedAt.slice(0, 10))}. ` : ''}Every spot is yours to change, and roles stay open as pitchers develop.</p>
         <p>Schedules (MaxPreps, read Dec 19, 2026): varsity uses the posted 2027 schedule, with 3 games on Apr 6 to 8 and 4 games in 7 days twice (Mar 10 to 16, Apr 20 to 26). JV and freshman 2027 schedules are not posted yet, so their 2026 schedules stand in: JV had 4 games Apr 20 to 24, freshman 5 games Mar 23 to 28 with a Saturday doubleheader.</p>
         <p>Starters: one for each game in the busiest 4 days, plus a spare for rainouts and doubleheaders. Under the 2027 IDHSAA rest chart a start of 50 or more pitches costs 2 to 3 full days off (varsity before April 2: 50 to 70 pitches 2 days, 71 to 88 3 days; JV and freshman: 29 to 49 2 days, 50 to 70 3 days), so nobody starts twice in 4 days.</p>
         <p>Relief: about two relief outings per game. Each reliever takes at most two in 7 days, kept under the no-rest line (28 pitches before April 2) and never three days running, so relief arms equal games in the busiest 7 days. One of them is the closer. A pitcher who throws on two levels combines his counts and uses the varsity rest chart.</p>
-        <p>Draft: pitchers with a Best overall place fill varsity first, then JV, then freshman. The best-placed are starters, the hardest remaining fastball closes, the rest relieve. Pitchers without enough bullpen data go by grade: juniors and seniors toward varsity, sophomores JV, freshmen the freshman team, which only takes freshmen. Nobody is left off: a full level gets another reliever spot.</p>
+        <p>Draft: Best overall order (your velo standards, then Target %) fills varsity first, then JV, then freshman. The best-placed start, the hardest remaining fastball closes, the rest relieve. Pitchers with no charted pitches go by grade: juniors and seniors toward varsity, sophomores JV, freshmen the freshman team, which only takes freshmen. Nobody is left off: a full level gets another reliever spot.</p>
+        <p>Numbers are recent bullpens only: top fastball at the effort shown and Target % with how many pitches they rest on. Arm check-ins never appear here.</p>
       </details>
-      <p className="hint">Numbers are recent bullpens only: top fastball at the effort shown and Target % with how many pitches they rest on. Arm check-ins never appear here.</p>
     </div>
+  );
+}
+
+function Tags({ info }: { info?: { tier: string; small: boolean } }) {
+  if (!info || (!info.tier && !info.small)) return null;
+  return (
+    <span className="depth-tags">
+      {info.tier && <span className={`pill ${info.tier === 'Varsity starter velo' ? 'ok' : ''}`}>{info.tier}</span>}
+      {info.small && <span className="pill warn">small sample</span>}
+    </span>
   );
 }
 
 function needLine(b: Busy): string {
   const n = neededSpots(b);
   if (!b.seven) return 'No games set.';
-  return `Needs ${n.starters} starters, ${n.closers} closer and ${n.relievers} relievers. Games from the ${b.source}.`;
+  return `Schedule: ${b.four} games in 4 days, ${b.seven} in 7. Needs ${n.starters} starters, ${n.closers} closer, ${n.relievers} relievers.`;
 }
 
 function BusyRow({ label, value, team, onSet }: { label: string; value: number; team: DepthTeam; onSet: (n: number) => void }) {
@@ -231,17 +267,17 @@ function BusyRow({ label, value, team, onSet }: { label: string; value: number; 
 
 /** Grade, hand and the recent bullpen numbers with their counts. */
 export function numbersLine(a: Athlete, p: PitcherProgress | undefined, place: number | undefined): string {
-  const bits = [gradeLabel(a.gradYear), a.throws ? `${a.throws}HP` : ''].filter(Boolean);
-  if (!p || p.bullpens === 0) return [...bits, 'no bullpen charted yet'].join(' · ');
-  if (place) bits.push(`overall ${place}`);
-  if (p.topMph !== null) bits.push(`top FB ${p.topMph} (${p.velo.recentN} on radar${p.veloEffort ? `, ${p.veloEffort}` : ''})`);
-  if (p.target.recent !== null) bits.push(`Target ${p.target.recent}% of ${p.target.recentN}`);
-  bits.push(`${p.bullpens} bullpen${p.bullpens === 1 ? '' : 's'}`);
+  const grade = gradeLabel(a.gradYear);
+  const bits = [SHORT_GRADE[grade] ?? grade, a.throws ? `${a.throws}HP` : ''].filter(Boolean);
+  if (place) bits.unshift(`#${place}`);
+  if (!p || p.points.length === 0) return [...bits, 'nothing charted yet'].join(' · ');
+  if (p.topMph !== null) bits.push(`${p.topMph} mph${p.veloEffort ? ` at ${p.veloEffort}` : ''}`);
+  if (p.target.recent !== null) bits.push(`${p.target.recent}% target of ${p.target.recentN}`);
   return bits.join(' · ');
 }
 
-function PickPitcher({ spot, chart, athletes, progress, place, onPick, onClear, onCancel }: {
-  spot: Spot; chart: Chart; athletes: Athlete[]; progress: Map<string, PitcherProgress>; place: Map<string, number>;
+function PickPitcher({ spot, chart, athletes, line, info, onPick, onClear, onCancel }: {
+  spot: Spot; chart: Chart; athletes: Athlete[]; line: (a: Athlete) => string; info: Info;
   onPick: (id: string) => void; onClear: () => void; onCancel: () => void;
 }) {
   const current = chart.teams[spot.team][spot.role][spot.index];
@@ -250,10 +286,11 @@ function PickPitcher({ spot, chart, athletes, progress, place, onPick, onClear, 
   const placed = others.filter((a) => findSpot(chart, a.id));
   const row = (a: Athlete, note = '') => (
     <button key={a.id} className="depth-who row-pick" onClick={() => onPick(a.id)}>
-      <Photo athlete={a} size={44} />
+      <Photo athlete={a} size={40} />
       <span className="depth-text">
         <strong>{displayName(a)}</strong>
-        <span className="hint">{numbersLine(a, progress.get(a.id), place.get(a.id))}</span>
+        <span className="hint">{line(a)}</span>
+        <Tags info={info.get(a.id)} />
         {note && <span className="hint depth-note">{note}</span>}
       </span>
     </button>

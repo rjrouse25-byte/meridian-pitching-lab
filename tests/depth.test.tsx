@@ -107,27 +107,34 @@ describe('depth chart screen', () => {
   });
   afterEach(() => cleanup());
 
-  it('opens from Stats with a first draft that has every pitcher, then lets the coach change it', async () => {
+  it('opens from its own tab with a first draft that has every pitcher, then lets the coach change it', async () => {
     window.location.hash = '#/progress';
     const user = userEvent.setup();
     render(<App />);
-    await user.click(await screen.findByRole('button', { name: 'Depth chart' }));
-    expect(await screen.findByText(/First draft from bullpen numbers and grade/)).toBeTruthy();
-    expect(await screen.findByText('12 of 25 spots filled · 0 pitchers not placed')).toBeTruthy();
+    await user.click(await screen.findByRole('link', { name: 'Depth' }));
+    expect(await screen.findByText(/12 of 25 spots filled · every pitcher placed/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Varsity\s*6 of 8/ })).toBeTruthy();
     const saved = await waitFor(async () => { const c = await db.depth.get('main'); expect(c).toBeTruthy(); return c!; });
     // Seniors and juniors toward varsity, sophomores JV, freshmen the freshman team.
     expect(findSpot(saved, 'demo-mason-brooks')!.team).toBe('Varsity');
     expect(findSpot(saved, 'demo-diego-ramirez')!.team).toBe('JV');
     expect(findSpot(saved, 'demo-ethan-cho')!.team).toBe('Freshman');
-    expect(screen.getByText('Needs 4 starters, 1 closer and 3 relievers. Games from the 2027 schedule.')).toBeTruthy();
-    expect(screen.getByText('Needs 4 starters, 1 closer and 4 relievers. Games from the 2026 schedule, 2027 not posted.')).toBeTruthy();
+    expect(screen.getAllByText('Schedule: 3 games in 4 days, 4 in 7. Needs 4 starters, 1 closer, 3 relievers.', { selector: 'summary' })).toHaveLength(2);
+    expect(screen.getByText('Schedule: 3 games in 4 days, 5 in 7. Needs 4 starters, 1 closer, 4 relievers.', { selector: 'summary' })).toBeTruthy();
+    expect(screen.getByText('Games from the 2026 schedule, 2027 not posted. Changing these resizes Freshman.')).toBeTruthy();
+
+    // One level at a time.
+    await user.click(screen.getByRole('button', { name: /^JV\s*\d+ of \d+$/ }));
+    expect(screen.queryByRole('heading', { name: 'Varsity' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /^JV\s*\d+ of \d+$/ }));
+    expect(await screen.findByRole('heading', { name: 'Varsity' })).toBeTruthy();
 
     // Clear Varsity SP1, then put Diego there from the not-placed list.
     const first = saved.teams.Varsity.starters[0];
     await user.click(screen.getAllByRole('button', { name: /^Varsity SP1: .*Change$/ })[0]);
     await user.click(await screen.findByRole('button', { name: 'Leave this spot open' }));
     await waitFor(async () => expect((await db.depth.get('main'))!.teams.Varsity.starters[0]).toBe(''));
-    expect(await screen.findByText(/1 pitcher not placed/)).toBeTruthy();
+    expect(await screen.findByText(/1 not placed/)).toBeTruthy();
     await user.click(screen.getAllByRole('button', { name: 'Choose pitcher' })[0]);
     await user.click(await screen.findByRole('button', { name: /Diego Ramirez/ }));
     await waitFor(async () => expect((await db.depth.get('main'))!.teams.Varsity.starters[0]).toBe('demo-diego-ramirez'));
@@ -138,8 +145,8 @@ describe('depth chart screen', () => {
     await waitFor(async () => expect((await db.depth.get('main'))!.teams.Freshman.starters).toHaveLength(3));
 
     // Redo puts everyone back on, and undo restores the coach's board.
-    await user.click(screen.getByRole('button', { name: 'Redo first draft' }));
-    await user.click(await screen.findByRole('button', { name: 'Undo redo' }));
+    await user.click(screen.getByRole('button', { name: 'Redo draft' }));
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
     await waitFor(async () => expect((await db.depth.get('main'))!.teams.Varsity.starters[0]).toBe('demo-diego-ramirez'));
 
     const json = await exportAll(db);
