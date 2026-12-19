@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { db } from '../db';
 import { Spark } from './Spark';
-import { MIN_BULLPENS_FOR_TREND, meanChange, pitcherProgress, windows, withDays, type Change } from '../lib/progress';
+import { MIN_BULLPENS_FOR_TREND, TOP_GAP, pitcherProgress, topChange, topInfo, windows, withDays, type Change } from '../lib/progress';
 
 export function TrendPill({ c }: { c: Change }) {
   if (c.direction === 'early') return <span className="pill">Too early</span>;
@@ -18,6 +18,13 @@ export function changeWords(c: Change, unit: '%' | ' mph', what: string): string
   const d = c.diff ?? 0;
   const by = `${d > 0 ? '+' : ''}${d}${unit === '%' ? ' points' : unit}`;
   return `Last ${c.recentDays} bullpens: ${c.recent}${unit} (${c.recentN} ${what}) against ${c.earlier}${unit} in the ${c.earlierDays} before (${c.earlierN}), ${by}${c.direction === 'flat' ? ', within normal bounce' : ''}.`;
+}
+
+/** Top fastball lately against before. Up or Down only past TOP_GAP mph. */
+export function topWords(c: Change): string {
+  if (c.direction === 'early') return c.recent === null ? '' : `Trend shows after ${MIN_BULLPENS_FOR_TREND} bullpens.`;
+  const d = c.diff ?? 0;
+  return `Top in the last ${c.recentDays} bullpens: ${c.recent} mph (best of ${c.recentN}) against ${c.earlier} in the ${c.earlierDays} before, ${d > 0 ? '+' : ''}${d} mph${c.direction === 'flat' ? `, within ${TOP_GAP} mph, so steady` : ''}.`;
 }
 
 const pct = (n: number, d: number) => (d ? Math.round((n / d) * 1000) / 10 : null);
@@ -36,7 +43,7 @@ export function BullpenTrends({ athleteId }: { athleteId: string }) {
   const effort = pickedEffort !== null && efforts.includes(pickedEffort) ? pickedEffort : data.veloEffort;
   const velo = radarDays.filter((p) => p.effort === effort);
   const vw = windows(velo);
-  const veloChange = withDays(meanChange(vw.recent.flatMap((p) => p.fbMph), vw.earlier.flatMap((p) => p.fbMph), velo.length >= MIN_BULLPENS_FOR_TREND, 0.4), vw);
+  const veloChange = withDays(topChange(vw.recent.flatMap((p) => p.fbMph), vw.earlier.flatMap((p) => p.fbMph), velo.length >= MIN_BULLPENS_FOR_TREND), vw);
   const avg = (xs: number[]) => Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10;
 
   const acc = data.points.filter((p) => p.scored > 0);
@@ -44,7 +51,7 @@ export function BullpenTrends({ athleteId }: { athleteId: string }) {
   return (
     <div className="trends">
 
-      <div className="session-top"><h3 className="trend-h">Fastball velocity</h3><TrendPill c={veloChange} /></div>
+      <div className="session-top"><h3 className="trend-h">Top fastball</h3><TrendPill c={veloChange} /></div>
       {velo.length === 0 ? (
         <p className="hint">No radar fastballs yet.</p>
       ) : (
@@ -57,16 +64,16 @@ export function BullpenTrends({ athleteId }: { athleteId: string }) {
             </div>
           )}
           <Spark
-            label="Top and average fastball velocity by bullpen"
+            label="Top and average fastball by bullpen"
             unit=""
             x={velo.map((p) => p.date)}
             series={[
               { name: 'Top', values: velo.map((p) => Math.max(...p.fbMph)) },
               { name: 'Avg', values: velo.map((p) => avg(p.fbMph)), dashed: true },
             ]}
-            notes={velo.map((p) => `top ${Math.max(...p.fbMph)}, average ${avg(p.fbMph)} mph (${p.fbMph.length} radar fastball${p.fbMph.length === 1 ? '' : 's'})`)}
+            notes={velo.map((p) => { const t = topInfo(p.fbMph); return `top ${t.top}, average ${avg(p.fbMph)} mph (${p.fbMph.length} radar fastball${p.fbMph.length === 1 ? '' : 's'})${t.check ? `. Check the top: his next best was ${t.next}` : ''}`; })}
           />
-          <p className="hint">{changeWords(veloChange, ' mph', 'radar fastballs')} {effort ? `Only ${effort} effort days are shown, since effort changes speed.` : ''}</p>
+          <p className="hint">{topWords(veloChange)} {effort ? `Only ${effort} effort days are shown, since effort changes speed.` : ''}</p>
         </>
       )}
 

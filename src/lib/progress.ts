@@ -5,8 +5,10 @@
 // - Zone %: (Target + Zone) / scored pitches. Scored = Target + Zone + Out; No call is left out.
 // - Target %: Target / scored pitches.
 // - Fastball zone %: the same as zone %, fastballs only.
-// - Fastball velocity: mean of radar-measured fastballs (Pocket Radar, measured). Only compared
-//   between bullpens thrown at the same effort, since an Easy bullpen is not slower "form".
+// - Fastball velocity: TOP radar-measured fastball (coach's choice, Dec 19: one slow pitch or a low
+//   misread should not drag him down). Average stays visible as a second number. Only compared
+//   between bullpens at the same effort. A top more than TOP_GAP mph above his next best reading is
+//   flagged to check, since top speed is the number most exposed to one high misread.
 // - Arm number: the player's own 0 to 10 report (0 nothing, 10 worst). Manually entered, his own
 //   trend only. It never enters a ranking or a comparison between players.
 //
@@ -17,6 +19,8 @@ import type { Athlete, CheckIn, PitchRecord, PitchSession } from '../types';
 import { gradeFromGradYear } from './grade';
 
 export const MIN_BULLPENS_FOR_TREND = 3;
+/** mph. A top this far above his next best reading is flagged; a change in top this big counts as Up or Down. */
+export const TOP_GAP = 2;
 export const WINDOW = 3;
 const Z90 = 1.645;
 
@@ -149,6 +153,32 @@ export function meanChange(recentXs: readonly number[], earlierXs: readonly numb
   return { ...base, diff: r1(d), low: r1(low), high: r1(high), direction: low > 0 ? 'up' : high < 0 ? 'down' : 'flat' };
 }
 
+export interface TopInfo {
+  top: number | null;
+  next: number | null; // his next best reading in the same window
+  check: boolean; // top stands more than TOP_GAP above the next best
+}
+
+export function topInfo(xs: readonly number[]): TopInfo {
+  if (!xs.length) return { top: null, next: null, check: false };
+  const sorted = [...xs].sort((a, b) => b - a);
+  const next = sorted.length > 1 ? sorted[1] : null;
+  return { top: sorted[0], next, check: next !== null && sorted[0] - next > TOP_GAP };
+}
+
+/**
+ * Change in top fastball: highest reading lately against highest before.
+ * A set rule, not a statistical test: Up or Down only when the tops differ by more than TOP_GAP mph.
+ */
+export function topChange(recentXs: readonly number[], earlierXs: readonly number[], enough: boolean): Change {
+  const r = topInfo(recentXs).top;
+  const e = topInfo(earlierXs).top;
+  const base = { recentN: recentXs.length, earlierN: earlierXs.length, recent: r, earlier: e };
+  if (!enough || r === null || e === null) return { ...base, diff: null, low: null, high: null, direction: 'early' };
+  const d = r1(r - e);
+  return { ...base, diff: d, low: null, high: null, direction: d > TOP_GAP ? 'up' : d < -TOP_GAP ? 'down' : 'flat' };
+}
+
 // ---------------------------------------------------------------------------
 // Arm reports. Read the new 0 to 10 number when present; older check-ins only had words.
 
@@ -183,7 +213,9 @@ export interface PitcherProgress {
   zone: Change;
   target: Change;
   fbZone: Change;
-  velo: Change;
+  velo: Change; // top fastball
+  veloAvg: number | null; // average fastball, same window
+  topCheck: TopInfo;
   veloEffort: string; // effort the velocity trend is compared at
   veloPoints: Array<{ date: string; mean: number; high: number; n: number }>;
   topMph: number | null; // highest measured fastball at that effort, recent window
@@ -211,7 +243,7 @@ export function pitcherProgress(athleteId: string, sessions: readonly PitchSessi
   const sameEffort = radar.filter((p) => p.effort === veloEffort);
   const vw = windows(sameEffort);
   const recentMph = vw.recent.flatMap((p) => p.fbMph);
-  const velo = withDays(meanChange(recentMph, vw.earlier.flatMap((p) => p.fbMph), sameEffort.length >= MIN_BULLPENS_FOR_TREND, 0.4), vw);
+  const velo = withDays(topChange(recentMph, vw.earlier.flatMap((p) => p.fbMph), sameEffort.length >= MIN_BULLPENS_FOR_TREND), vw);
 
   const arms = armPoints(checkins.filter((c) => c.athleteId === athleteId));
   const scaled = arms.filter((a) => a.scale !== null);
@@ -226,6 +258,8 @@ export function pitcherProgress(athleteId: string, sessions: readonly PitchSessi
     target: withDays(proportionChange(sum(recent, 'targets'), sum(recent, 'scored'), sum(earlier, 'targets'), sum(earlier, 'scored'), enough), { recent, earlier }),
     fbZone: withDays(proportionChange(sum(fbw.recent, 'fbZone'), sum(fbw.recent, 'fbScored'), sum(fbw.earlier, 'fbZone'), sum(fbw.earlier, 'fbScored'), fbPts.length >= MIN_BULLPENS_FOR_TREND), fbw),
     velo,
+    veloAvg: recentMph.length ? r1(meanSd(recentMph).mean) : null,
+    topCheck: topInfo(recentMph),
     veloEffort,
     veloPoints: sameEffort.map((p) => ({ date: p.date, mean: r1(meanSd(p.fbMph).mean), high: Math.max(...p.fbMph), n: p.fbMph.length })),
     topMph: recentMph.length ? Math.max(...recentMph) : null,
@@ -268,7 +302,7 @@ export interface GroupSummary {
   targetPct: number | null;
   fbScored: number;
   fbZonePct: number | null;
-  /** Mean of each pitcher's own recent fastball average, so one pitcher with many pitches does not dominate. */
+  /** Mean of each pitcher's own recent top fastball, so one pitcher with many pitches does not dominate. */
   fbMph: number | null;
   fbMphPitchers: number;
   improving: number;
@@ -340,7 +374,7 @@ export const RANK_METRICS: Array<[RankMetric, string]> = [
   ['zone', 'Zone %'],
   ['target', 'Target %'],
   ['fbZone', 'Fastball zone %'],
-  ['velo', 'Fastball velocity'],
+  ['velo', 'Top fastball'],
 ];
 
 export const MIN_RECENT_PITCHES = 20; // a single 20-pitch bullpen is the least we rank on

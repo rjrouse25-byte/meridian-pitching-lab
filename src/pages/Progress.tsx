@@ -94,7 +94,7 @@ export function Progress() {
             <div><strong>{s.zonePct}%</strong><span>Zone % · {s.scored} pitches</span></div>
             <div><strong>{s.targetPct}%</strong><span>Target % · {s.scored} pitches</span></div>
             <div><strong>{s.fbZonePct ?? '–'}{s.fbZonePct !== null && '%'}</strong><span>Fastball zone % · {s.fbScored} fastballs</span></div>
-            <div><strong>{s.fbMph ?? '–'}{s.fbMph !== null && ' mph'}</strong><span>Fastball velo · average of {s.fbMphPitchers} pitcher{s.fbMphPitchers === 1 ? '' : 's'}</span></div>
+            <div><strong>{s.fbMph ?? '–'}{s.fbMph !== null && ' mph'}</strong><span>Top fastball · average of {s.fbMphPitchers} pitcher{s.fbMphPitchers === 1 ? '' : 's'}' tops</span></div>
           </div>
           <p className="hint">
             {s.withBullpens} of {s.pitchers} pitchers have charted bullpens ({s.bullpens} total). Zone % lately against their own earlier bullpens: {s.improving} up, {s.steady} steady, {s.dropping} down, {s.tooEarly} too early to tell.
@@ -115,7 +115,7 @@ export function Progress() {
                 <button key={k} className={`chip ${metric === k ? 'on' : ''}`} onClick={() => setMetric(k)}>{label}</button>
               ))}
             </div>
-            <RankList title="Best lately" rows={derived.best.map((r) => ({ id: r.athleteId, main: `${r.value}${u}`, sub: `${r.n} ${isVelo ? 'radar fastballs' : 'pitches'}` }))} byId={byId} empty="Nobody has enough pitches yet (one full bullpen)." />
+            <RankList title="Best lately" rows={derived.best.map((r) => ({ id: r.athleteId, main: `${r.value}${u}`, sub: isVelo ? `best of ${r.n} radar fastballs${data.progress.get(r.athleteId)!.topCheck.check ? `; check it, next best ${data.progress.get(r.athleteId)!.topCheck.next}` : ''}` : `${r.n} pitches` }))} byId={byId} empty="Nobody has enough pitches yet (one full bullpen)." />
             <RankList title="Most improved" rows={derived.improved.slice(0, 5).map((r) => ({ id: r.athleteId, main: `+${r.value}${du}`, sub: r.change.direction === 'up' ? 'beyond normal bounce' : 'could still be normal bounce' }))} byId={byId} empty={`Needs ${MIN_BULLPENS_FOR_TREND} bullpens per pitcher.`} />
             <RankList title="Dropping the most" rows={derived.dropping.slice(0, 5).map((r) => ({ id: r.athleteId, main: `${r.value}${du}`, sub: r.change.direction === 'down' ? 'beyond normal bounce' : 'could still be normal bounce' }))} byId={byId} empty={`Needs ${MIN_BULLPENS_FOR_TREND} bullpens per pitcher.`} />
             {unranked.length > 0 && <p className="hint">Not ranked yet: {unranked.map((a) => displayName(a)).join(', ')}.</p>}
@@ -149,7 +149,7 @@ export function Progress() {
             return (
               <li key={a.id}>
                 <button className="linkrow" onClick={() => navigate(`/athlete/${a.id}`)}>
-                  <span>{displayName(a)}<br /><span className="hint">{p.bullpens} bullpen{p.bullpens === 1 ? '' : 's'}{p.zone.recent !== null ? ` · zone ${p.zone.recent}%` : ''}{p.velo.recent !== null ? ` · ${p.velo.recent} mph` : ''}</span></span>
+                  <span>{displayName(a)}<br /><span className="hint">{p.bullpens} bullpen{p.bullpens === 1 ? '' : 's'}{p.zone.recent !== null ? ` · zone ${p.zone.recent}%` : ''}{p.velo.recent !== null ? ` · ${p.velo.recent} mph top` : ''}</span></span>
                   <TrendPill c={p.zone} />
                 </button>
               </li>
@@ -212,7 +212,8 @@ function Overview({ derived, byId, progress }: {
           {hardest ? (
             <>
               <strong>{displayName(byId.get(hardest.athleteId)!)}</strong>
-              <span>{hardest.value} mph average fastball{progress.get(hardest.athleteId)!.topMph !== null && `, top ${progress.get(hardest.athleteId)!.topMph}`} · {hardest.n} radar fastballs{progress.get(hardest.athleteId)!.veloEffort && ` at ${progress.get(hardest.athleteId)!.veloEffort}`}</span>
+              <span>{hardest.value} mph top fastball{progress.get(hardest.athleteId)!.veloAvg !== null && `, ${progress.get(hardest.athleteId)!.veloAvg} average`} · {hardest.n} radar fastballs{progress.get(hardest.athleteId)!.veloEffort && ` at ${progress.get(hardest.athleteId)!.veloEffort}`}</span>
+              {progress.get(hardest.athleteId)!.topCheck.check && <span className="check">Check that top: his next best was {progress.get(hardest.athleteId)!.topCheck.next}</span>}
             </>
           ) : <span>Needs 5 radar fastballs</span>}
         </button>
@@ -241,7 +242,7 @@ function Overview({ derived, byId, progress }: {
                     <Photo athlete={a} size={36} />
                     <span className="pname">
                       <strong>{displayName(a)}</strong>
-                      <span className="hint">Velo {ord(r.veloPlace)} ({r.velo} mph, {r.veloN}) · Zone {ord(r.zonePlace)} ({r.zone}%, {r.zoneN})</span>
+                      <span className="hint">Top velo {ord(r.veloPlace)} ({r.velo} mph{progress.get(r.athleteId)!.topCheck.check ? ', check' : ''}) · Zone {ord(r.zonePlace)} ({r.zone}% of {r.zoneN})</span>
                     </span>
                   </button>
                 </li>
@@ -249,7 +250,7 @@ function Overview({ derived, byId, progress }: {
             })}
           </ol>
         )}
-        <p className="hint">Overall order is each pitcher's velocity place and zone % place averaged, counting the two equally, from each pitcher's most recent bullpens (up to 3). Early on, one bullpen can move a pitcher several places.{efforts.size > 1 ? ' Not everyone\'s latest radar bullpen was at the same effort, so velocity places are rough.' : ''}</p>
+        <p className="hint">Overall order is each pitcher's top fastball place and zone % place averaged, counting the two equally, from each pitcher's most recent bullpens (up to 3). Early on, one bullpen can move a pitcher several places.{efforts.size > 1 ? ' Not everyone\'s latest radar bullpen was at the same effort, so velocity places are rough.' : ''}</p>
       </div>
     </section>
   );
