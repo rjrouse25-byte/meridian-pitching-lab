@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useHashRoute } from './components/common';
+import { Messages } from './pages/Messages';
 import { AthleteForm } from './pages/AthleteForm';
 import { Intake } from './pages/Intake';
 import { CardView } from './pages/CardView';
@@ -30,6 +31,7 @@ export function App() {
   if (groupMatch) page = <Lanes key={groupMatch[1]} groupId={decodeURIComponent(groupMatch[1])} />;
   else if (cardMatch) page = <CardView key={cardMatch[1]} id={decodeURIComponent(cardMatch[1])} />;
   else if (path === '/practice/paper') page = <PaperEntry key={query} sessionId={param('session')} />;
+  else if (path === '/practice/messages') page = <Messages date={param('date')} />;
   else if (path === '/practice/print') page = <PrintCards groupId={param('group')} />;
   else if (path.startsWith('/practice')) page = <Practice />;
   else if (athleteMatch) page = <AthleteForm key={athleteMatch[1]} id={decodeURIComponent(athleteMatch[1])} />;

@@ -245,3 +245,4 @@ dd { margin: 0; }
 .ex-list li { margin-bottom: 10px; }
 .plan-foot { margin-top: 24px; }
 a.btn { text-decoration: none; }
+.panel.sent { opacity: .7; }
