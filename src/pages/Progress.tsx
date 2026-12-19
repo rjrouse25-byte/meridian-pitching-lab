@@ -1,0 +1,256 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useMemo, useState } from 'react';
+import { db, displayName } from '../db';
+import { Photo, navigate } from '../components/common';
+import { Spark } from '../components/Spark';
+import { TrendPill } from '../components/BullpenTrends';
+import { prettyDate } from '../lib/bullpen';
+import {
+  GROUPS,
+  MIN_BULLPENS_FOR_TREND,
+  RANK_METRICS,
+  groupSummary,
+  inGroup,
+  pitcherProgress,
+  rankBest,
+  rankChange,
+  rankOverall,
+  weeklyZone,
+  type GroupKey,
+  type PitcherProgress,
+  type RankMetric,
+} from '../lib/progress';
+import type { Athlete } from '../types';
+
+// ---------------------------------------------------------------------------
+// Data
+
+function useProgress() {
+  return useLiveQuery(async () => {
+    const [athletes, sessions, pitches, checkins] = await Promise.all([
+      db.athletes.filter((a) => !a.archived).toArray(),
+      db.sessions.toArray(),
+      db.pitches.toArray(),
+      db.checkins.toArray(),
+    ]);
+    const progress = new Map<string, PitcherProgress>();
+    for (const a of athletes) progress.set(a.id, pitcherProgress(a.id, sessions, pitches, checkins));
+    athletes.sort((x, y) => x.lastName.localeCompare(y.lastName) || x.firstName.localeCompare(y.firstName));
+    return { athletes, progress };
+  }, []);
+}
+
+// ---------------------------------------------------------------------------
+// Staff
+
+export function Progress() {
+  const data = useProgress();
+  const [group, setGroup] = useState<GroupKey>('all');
+  const [metric, setMetric] = useState<RankMetric>('zone');
+  const derived = useMemo(() => {
+    if (!data) return null;
+    const members = data.athletes.filter((a) => inGroup(a, group));
+    const ids = members.map((a) => a.id);
+    return {
+      members,
+      summary: groupSummary(group, GROUPS.find(([k]) => k === group)![1], data.athletes, data.progress),
+      breakdown: GROUPS.filter(([k]) => k !== 'all').map(([k, label]) => groupSummary(k, label, data.athletes, data.progress)),
+      weeks: weeklyZone(members, data.progress),
+      best: rankBest(ids, data.progress, metric),
+      overall: rankOverall(ids, data.progress),
+      hardest: rankBest(ids, data.progress, 'velo')[0] ?? null,
+      accurate: rankBest(ids, data.progress, 'zone')[0] ?? null,
+      improved: rankChange(ids, data.progress, metric, 'improved'),
+      dropping: rankChange(ids, data.progress, metric, 'dropping'),
+    };
+  }, [data, group, metric]);
+  if (!data || !derived) return null;
+  const byId = new Map(data.athletes.map((a) => [a.id, a]));
+  const s = derived.summary;
+  const isVelo = metric === 'velo';
+  const u = isVelo ? ' mph' : '%';
+  const du = isVelo ? ' mph' : ' pts';
+  const unranked = derived.members.filter((a) => !derived.best.some((r) => r.athleteId === a.id));
+
+  return (
+    <div>
+      <header className="page-head"><h1>Staff stats</h1></header>
+      <div className="chips">
+        {GROUPS.map(([k, label]) => (
+          <button key={k} className={`chip ${group === k ? 'on' : ''}`} onClick={() => setGroup(k)}>{label}</button>
+        ))}
+      </div>
+
+      {s.withBullpens === 0 ? (
+        <div className="empty">
+          <p>No finished bullpens for this group yet.</p>
+          <p className="hint">Trends fill in from bullpens charted on the Practice tab.</p>
+        </div>
+      ) : (
+        <>
+          <Overview derived={derived} byId={byId} progress={data.progress} />
+          <h2>Group numbers</h2>
+          <div className="stats">
+            <div><strong>{s.zonePct}%</strong><span>Zone % · {s.scored} pitches</span></div>
+            <div><strong>{s.targetPct}%</strong><span>Target % · {s.scored} pitches</span></div>
+            <div><strong>{s.fbZonePct ?? '–'}{s.fbZonePct !== null && '%'}</strong><span>Fastball zone % · {s.fbScored} fastballs</span></div>
+            <div><strong>{s.fbMph ?? '–'}{s.fbMph !== null && ' mph'}</strong><span>Fastball velo · average of {s.fbMphPitchers} pitcher{s.fbMphPitchers === 1 ? '' : 's'}</span></div>
+          </div>
+          <p className="hint">
+            {s.withBullpens} of {s.pitchers} pitchers have charted bullpens ({s.bullpens} total). Zone % lately against their own earlier bullpens: {s.improving} up, {s.steady} steady, {s.dropping} down, {s.tooEarly} too early to tell.
+          </p>
+
+          {derived.weeks.length > 0 && (
+            <section className="panel">
+              <h2>Zone % by week</h2>
+              <Spark label="Group zone percent by week" unit="%" min={0} max={100} x={derived.weeks.map((w) => w.week)} series={[{ name: 'Zone', values: derived.weeks.map((w) => w.zonePct) }]} notes={derived.weeks.map((w) => `week of ${prettyDate(w.week)}: ${w.zonePct}% of ${w.scored} pitches, ${w.pitchers} pitcher${w.pitchers === 1 ? '' : 's'}`)} />
+              <p className="hint">Which pitchers threw changes week to week, so a dip can be who threw, not a staff slump.</p>
+            </section>
+          )}
+
+          <section className="panel">
+            <h2>Rankings</h2>
+            <div className="chips">
+              {RANK_METRICS.map(([k, label]) => (
+                <button key={k} className={`chip ${metric === k ? 'on' : ''}`} onClick={() => setMetric(k)}>{label}</button>
+              ))}
+            </div>
+            <RankList title="Best lately" rows={derived.best.map((r) => ({ id: r.athleteId, main: `${r.value}${u}`, sub: `${r.n} ${isVelo ? 'radar fastballs' : 'pitches'}` }))} byId={byId} empty="Nobody has enough pitches yet (one full bullpen)." />
+            <RankList title="Most improved" rows={derived.improved.slice(0, 5).map((r) => ({ id: r.athleteId, main: `+${r.value}${du}`, sub: r.change.direction === 'up' ? 'beyond normal bounce' : 'could still be normal bounce' }))} byId={byId} empty={`Needs ${MIN_BULLPENS_FOR_TREND} bullpens per pitcher.`} />
+            <RankList title="Dropping the most" rows={derived.dropping.slice(0, 5).map((r) => ({ id: r.athleteId, main: `${r.value}${du}`, sub: r.change.direction === 'down' ? 'beyond normal bounce' : 'could still be normal bounce' }))} byId={byId} empty={`Needs ${MIN_BULLPENS_FOR_TREND} bullpens per pitcher.`} />
+            {unranked.length > 0 && <p className="hint">Not ranked yet: {unranked.map((a) => displayName(a)).join(', ')}.</p>}
+            <p className="hint">Change is against each pitcher's own earlier bullpens. Velocity is compared only at the same effort, and older, stronger players usually throw harder, so lean on change over raw speed. Arm check-ins are never ranked.</p>
+          </section>
+        </>
+      )}
+
+      <section className="panel">
+        <h2>By team and grade</h2>
+        <table className="table">
+          <thead><tr><th>Group</th><th className="right">Zone %</th><th className="right">FB mph</th><th className="right">Up / steady / down</th></tr></thead>
+          <tbody>
+            {derived.breakdown.map((g) => (
+              <tr key={g.key}>
+                <td><button className="linklike" onClick={() => setGroup(g.key)}>{g.label}</button><br /><span className="hint">{g.withBullpens} of {g.pitchers} pitchers · {g.scored} pitches</span></td>
+                <td className="right">{g.zonePct ?? '–'}{g.zonePct !== null && '%'}</td>
+                <td className="right">{g.fbMph ?? '–'}</td>
+                <td className="right">{g.withBullpens ? `${g.improving} / ${g.steady} / ${g.dropping}` : '–'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      <section className="panel">
+        <h2>Every pitcher</h2>
+        <ul className="cards">
+          {derived.members.map((a) => {
+            const p = data.progress.get(a.id)!;
+            return (
+              <li key={a.id}>
+                <button className="linkrow" onClick={() => navigate(`/athlete/${a.id}`)}>
+                  <span>{displayName(a)}<br /><span className="hint">{p.bullpens} bullpen{p.bullpens === 1 ? '' : 's'}{p.zone.recent !== null ? ` · zone ${p.zone.recent}%` : ''}{p.velo.recent !== null ? ` · ${p.velo.recent} mph` : ''}</span></span>
+                  <TrendPill c={p.zone} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="hint">The pill is zone % lately against his own earlier bullpens. Tap a pitcher to open his page with his charts over time.</p>
+      </section>
+    </div>
+  );
+}
+
+function RankList({ title, rows, byId, empty }: { title: string; rows: Array<{ id: string; main: string; sub: string }>; byId: Map<string, Athlete>; empty: string }) {
+  return (
+    <div className="rank">
+      <h3>{title}</h3>
+      {rows.length === 0 ? (
+        <p className="hint">{empty}</p>
+      ) : (
+        <ol className="plist">
+          {rows.map((r, i) => {
+            const a = byId.get(r.id)!;
+            return (
+              <li key={r.id}>
+                <button className="pick" onClick={() => navigate(`/athlete/${r.id}`)}>
+                  <span className="rank-n">{i + 1}</span>
+                  <Photo athlete={a} size={36} />
+                  <span className="pname"><strong>{displayName(a)}</strong><span className="hint">{r.sub}</span></span>
+                  <strong>{r.main}</strong>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+const ord = (n: number) => {
+  const r = Number.isInteger(n) ? n : n.toFixed(1);
+  if (!Number.isInteger(n)) return `${r} (tie)`;
+  const s = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th';
+  return `${n}${s}`;
+};
+
+function Overview({ derived, byId, progress }: {
+  derived: { overall: ReturnType<typeof rankOverall>; hardest: ReturnType<typeof rankBest>[number] | null; accurate: ReturnType<typeof rankBest>[number] | null };
+  byId: Map<string, Athlete>;
+  progress: Map<string, PitcherProgress>;
+}) {
+  const { overall, hardest, accurate } = derived;
+  const efforts = new Set(overall.map((r) => r.veloEffort));
+  return (
+    <section className="panel">
+      <h2>Quick look</h2>
+      <div className="stats">
+        <button className="tile" onClick={() => hardest && navigate(`/athlete/${hardest.athleteId}`)} disabled={!hardest}>
+          <span>Hardest thrower</span>
+          {hardest ? (
+            <>
+              <strong>{displayName(byId.get(hardest.athleteId)!)}</strong>
+              <span>{hardest.value} mph average fastball{progress.get(hardest.athleteId)!.topMph !== null && `, top ${progress.get(hardest.athleteId)!.topMph}`} · {hardest.n} radar fastballs{progress.get(hardest.athleteId)!.veloEffort && ` at ${progress.get(hardest.athleteId)!.veloEffort}`}</span>
+            </>
+          ) : <span>Needs 5 radar fastballs</span>}
+        </button>
+        <button className="tile" onClick={() => accurate && navigate(`/athlete/${accurate.athleteId}`)} disabled={!accurate}>
+          <span>Most accurate</span>
+          {accurate ? (
+            <>
+              <strong>{displayName(byId.get(accurate.athleteId)!)}</strong>
+              <span>{accurate.value}% in the zone · {accurate.n} pitches</span>
+            </>
+          ) : <span>Needs one full bullpen</span>}
+        </button>
+      </div>
+      <div className="rank">
+        <h3>Best overall</h3>
+        {overall.length === 0 ? (
+          <p className="hint">Needs pitchers with both radar fastballs and a full bullpen of calls.</p>
+        ) : (
+          <ol className="plist">
+            {overall.map((r, i) => {
+              const a = byId.get(r.athleteId)!;
+              return (
+                <li key={r.athleteId}>
+                  <button className="pick" onClick={() => navigate(`/athlete/${r.athleteId}`)}>
+                    <span className="rank-n">{i + 1}</span>
+                    <Photo athlete={a} size={36} />
+                    <span className="pname">
+                      <strong>{displayName(a)}</strong>
+                      <span className="hint">Velo {ord(r.veloPlace)} ({r.velo} mph, {r.veloN}) · Zone {ord(r.zonePlace)} ({r.zone}%, {r.zoneN})</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        <p className="hint">Overall order is each pitcher's velocity place and zone % place averaged, counting the two equally, from each pitcher's most recent bullpens (up to 3). Early on, one bullpen can move a pitcher several places.{efforts.size > 1 ? ' Not everyone\'s latest radar bullpen was at the same effort, so velocity places are rough.' : ''}</p>
+      </div>
+    </section>
+  );
+}

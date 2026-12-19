@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
 import { navigate } from './common';
+import { BullpenTrends } from './BullpenTrends';
 import { pool, prettyDate, type Summary } from '../lib/bullpen';
 import type { PitchRecord } from '../types';
 
@@ -49,6 +50,8 @@ export function BullpenHistory({ athleteId }: { athleteId: string }) {
               <div><strong>{pct(last5.zone, last5.scored)}</strong><span>Zone (Target + Zone), {last5.zone} of {last5.scored}</span></div>
             </div>
           )}
+          <BullpenTrends athleteId={athleteId} />
+          <h3 className="trend-h">Day by day</h3>
           <table className="table">
             <thead><tr><th>Day</th><th>Pitches</th><th>Target</th><th>Zone</th><th>mph</th></tr></thead>
             <tbody>
