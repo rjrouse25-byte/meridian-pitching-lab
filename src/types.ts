@@ -193,7 +193,7 @@ export interface PitchSession {
   planned: string[]; // 20 slots, '' when nothing is planned
   status: 'open' | 'finished';
   stopped: boolean; // ended through Stop and report
-  source: 'live' | 'paper' | 'mixed';
+  source: 'live' | 'paper' | 'mixed' | 'helper';
   note: string;
   startedAt: string;
   finishedAt: string | null;
@@ -208,6 +208,7 @@ export interface PitchRecord {
   pitchType: string; // '' means unknown
   call: Call;
   mph: number | null; // measured by radar, or null
+  start?: string; // 'Windup' or 'Stretch' for this pitch; missing on older cards
   source: 'live' | 'paper';
   at: string;
 }

@@ -1,24 +1,28 @@
 import { useEffect, useState } from 'react';
+import { db } from './db';
+import { pullHelperCards, pushRoster, teamKey } from './lib/sync';
 import { useHashRoute } from './components/common';
 import { Messages } from './pages/Messages';
 import { AthleteForm } from './pages/AthleteForm';
 import { Intake } from './pages/Intake';
 import { CardView } from './pages/CardView';
+import { Chart } from './pages/Chart';
 import { Lanes } from './pages/Lanes';
 import { PaperEntry } from './pages/PaperEntry';
 import { Practice } from './pages/Practice';
 import { Helper } from './pages/Helper';
 import { ImportHelper } from './pages/ImportHelper';
 import { PrintCards } from './pages/PrintCards';
-import { PitcherProgressPage, Progress } from './pages/Progress';
+import { Progress } from './pages/Progress';
 import { Roster } from './pages/Roster';
 import { Settings } from './pages/Settings';
 import { Trainer } from './pages/Trainer';
 
 const TABS: Array<[string, string]> = [
   ['/roster', 'Roster'],
+  ['/chart', 'Chart'],
   ['/practice', 'Practice'],
-  ['/progress', 'Progress'],
+  ['/progress', 'Stats'],
   ['/train', 'Names'],
   ['/intake', 'History'],
   ['/settings', 'Settings'],
@@ -30,7 +34,6 @@ export function App() {
   const [path, query = ''] = route.split('?');
   const param = (k: string) => new URLSearchParams(query).get(k);
   const groupMatch = /^\/practice\/group\/(.+)$/.exec(path);
-  const progressMatch = /^\/progress\/(.+)$/.exec(path);
   const cardMatch = /^\/practice\/card\/(.+)$/.exec(path);
   let page;
   if (groupMatch) page = <Lanes key={groupMatch[1]} groupId={decodeURIComponent(groupMatch[1])} />;
@@ -40,7 +43,7 @@ export function App() {
   else if (path === '/practice/import') page = <ImportHelper />;
   else if (path === '/practice/print') page = <PrintCards groupId={param('group')} />;
   else if (path.startsWith('/practice')) page = <Practice />;
-  else if (progressMatch) page = <PitcherProgressPage key={progressMatch[1]} id={decodeURIComponent(progressMatch[1])} />;
+  else if (path === '/chart') page = <Chart key={query} pick={param('p')} />;
   else if (path.startsWith('/progress')) page = <Progress />;
   else if (athleteMatch) page = <AthleteForm key={athleteMatch[1]} id={decodeURIComponent(athleteMatch[1])} />;
   else if (route.startsWith('/train')) page = <Trainer />;
@@ -53,7 +56,7 @@ export function App() {
     return (
       <div className="app helper-app">
         <UpdateBanner />
-        <main><Helper /></main>
+        <main><Helper query={query} /></main>
       </div>
     );
   }
@@ -63,6 +66,7 @@ export function App() {
   return (
     <div className="app">
       <UpdateBanner />
+      <HelperSync />
       <main>{page}</main>
       <nav className="tabs" aria-label="Sections">
         {TABS.map(([path, label]) => (
@@ -87,4 +91,31 @@ function UpdateBanner() {
       <button className="btn small primary" onClick={() => window.location.reload()}>Reload</button>
     </div>
   );
+}
+
+/** On the pitching coach's phone: pulls helper cards every few seconds while the app is open. */
+function HelperSync() {
+  const [on, setOn] = useState(() => !!teamKey());
+  useEffect(() => {
+    const enable = () => setOn(!!teamKey());
+    window.addEventListener('helper-sync-on', enable);
+    return () => window.removeEventListener('helper-sync-on', enable);
+  }, []);
+  useEffect(() => {
+    if (!on) return;
+    let busy = false;
+    const go = () => {
+      if (busy || document.visibilityState === 'hidden' || !navigator.onLine) return;
+      busy = true;
+      void pushRoster(db).catch(() => undefined)
+        .then(() => pullHelperCards(db)).catch(() => undefined)
+        .finally(() => { busy = false; });
+    };
+    go();
+    const t = setInterval(go, 8000);
+    document.addEventListener('visibilitychange', go);
+    window.addEventListener('online', go);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', go); window.removeEventListener('online', go); };
+  }, [on]);
+  return null;
 }

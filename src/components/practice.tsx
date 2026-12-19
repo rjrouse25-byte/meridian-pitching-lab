@@ -81,7 +81,41 @@ export function CheckInForm({ athleteId, date, lastScale, onDone }: { athleteId:
 
 export const RUBBER = ['Third-base side', 'Middle', 'First-base side'];
 export const START = ['Stretch', 'Windup', 'Both'];
-export const EFFORT = ['Easy', 'Moderate', 'Game-like'];
+// Percent of game intent. Cards saved before Dec 19 keep their old words (Easy, Moderate, Game-like).
+export const EFFORT = ['50%', '60%', '70%', '80%', '90%', '100%'];
+export const MOTIONS = ['Windup', 'Stretch'];
+
+/**
+ * Radar mph, before or after the call. Right after a pitch is saved without mph, the box belongs to that pitch
+ * (call first, mph second). Otherwise it belongs to the next pitch. mph is never required.
+ */
+export function MphField({ value, onChange, forSeq, afterCall, onSave }: { value: string; onChange: (v: string) => void; forSeq: number; afterCall: boolean; onSave: () => void }) {
+  return (
+    <div className={`mph-box ${afterCall ? 'after' : ''}`}>
+      <span className="hint">{afterCall ? `mph for pitch ${forSeq} (just saved)` : `mph for pitch ${forSeq}, optional`}</span>
+      <div className="row">
+        <input className="mph grow" inputMode="decimal" enterKeyHint="done" value={value} onChange={(e) => onChange(e.target.value.replace(/[^0-9.]/g, ''))}
+          onKeyDown={(e) => { if (e.key === 'Enter' && afterCall) onSave(); }} placeholder="mph" aria-label="Radar mph for this pitch" />
+        {afterCall && value.trim() !== '' && <button type="button" className="btn primary" onClick={onSave}>Add</button>}
+      </div>
+    </div>
+  );
+}
+
+/** Sticky Windup / Stretch switch for the next pitch. */
+export function MotionSwitch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="chips" role="group" aria-label="Windup or stretch">
+      {MOTIONS.map((m) => <button key={m} type="button" className={`chip ${value === m ? 'on' : ''}`} aria-pressed={value === m} onClick={() => onChange(m)}>{m}</button>)}
+    </div>
+  );
+}
+
+/** First pitch's motion: the card setup if it names one, otherwise windup. */
+export function firstMotion(setupStart: string | undefined, lastStart: string | undefined): string {
+  if (lastStart === 'Windup' || lastStart === 'Stretch') return lastStart;
+  return setupStart === 'Stretch' ? 'Stretch' : 'Windup';
+}
 
 export function SetupFields({ setup, onChange, effort = true }: { setup: SessionSetup; onChange: (s: SessionSetup) => void; effort?: boolean }) {
   const sel = (k: keyof SessionSetup, label: string, opts: string[]) => (
@@ -89,7 +123,7 @@ export function SetupFields({ setup, onChange, effort = true }: { setup: Session
       {label}
       <select value={setup[k]} onChange={(e) => onChange({ ...setup, [k]: e.target.value })}>
         <option value="" />
-        {opts.map((o) => <option key={o}>{o}</option>)}
+        {(setup[k] && !opts.includes(setup[k]) ? [setup[k], ...opts] : opts).map((o) => <option key={o}>{o}</option>)}
       </select>
     </label>
   );
@@ -181,6 +215,7 @@ function mphText(s: Summary): string {
 export function SummaryTable({ rows, previous }: { rows: PitchRecord[]; previous?: { summary: Summary; sessions: number } | null }) {
   const s = summarize(rows);
   const types = byType(rows);
+  const motions = MOTIONS.map((m) => [m, rows.filter((r) => r.start === m)] as const).filter(([, r]) => r.length);
   return (
     <div className="summary">
       <div className="stats">
@@ -204,6 +239,25 @@ export function SummaryTable({ rows, previous }: { rows: PitchRecord[]; previous
                 <td>{x.reads ? `${x.meanMph!.toFixed(1)} / ${x.highMph} (n=${x.reads})` : '–'}</td>
               </tr>
             ))}
+          </tbody>
+        </table>
+      )}
+      {motions.length > 1 && (
+        <table className="table">
+          <thead><tr><th>Motion</th><th>n</th><th>T / scored</th><th>(T+Z) / scored</th><th>mph</th></tr></thead>
+          <tbody>
+            {motions.map(([m, r]) => {
+              const x = summarize(r);
+              return (
+                <tr key={m}>
+                  <td>{m}</td>
+                  <td>{x.thrown}</td>
+                  <td>{rate(x.targets, x.scored)}</td>
+                  <td>{rate(x.zone, x.scored)}</td>
+                  <td>{x.reads ? `${x.meanMph!.toFixed(1)} / ${x.highMph} (n=${x.reads})` : '–'}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}

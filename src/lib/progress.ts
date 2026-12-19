@@ -1,5 +1,5 @@
 // Progress: per-pitcher trends, staff analytics by group, and rankings.
-// Plain deterministic arithmetic over finished fixed-middle bullpens. No AI, no projections.
+// Plain deterministic arithmetic over fixed-middle bullpen days (all cards that day pooled). No AI, no projections.
 //
 // Definitions (every rate names its denominator):
 // - Zone %: (Target + Zone) / scored pitches. Scored = Target + Zone + Out; No call is left out.
@@ -44,6 +44,12 @@ export interface Change {
   earlierN: number;
   recent: number | null;
   earlier: number | null;
+  recentDays?: number; // bullpens in each window
+  earlierDays?: number;
+}
+
+export function withDays(c: Change, w: { recent: unknown[]; earlier: unknown[] }): Change {
+  return { ...c, recentDays: w.recent.length, earlierDays: w.earlier.length };
 }
 
 /** Sessions that may be pooled for accuracy. Moving-target sessions, once they exist, are kept out. */
@@ -56,34 +62,42 @@ export function isFastball(pitchType: string): boolean {
   return pitchType === 'Fastball';
 }
 
+/**
+ * One point per bullpen day, like the Bullpens section on his page: every card that day counts
+ * (his own phone's, helpers', paper), finished or still open. Moving-target sessions are kept out.
+ * Effort is the day's last card's effort.
+ */
 export function sessionPoints(sessions: readonly PitchSession[], pitches: readonly PitchRecord[]): SessionPoint[] {
-  const bySession = new Map<string, PitchRecord[]>();
+  const byId = new Map(sessions.map((s) => [s.id, s]));
+  const days = new Map<string, SessionPoint & { effortAt: string }>();
   for (const p of pitches) {
-    const list = bySession.get(p.sessionId);
-    if (list) list.push(p);
-    else bySession.set(p.sessionId, [p]);
-  }
-  return sessions
-    .filter((s) => s.status === 'finished' && isFixedMiddle(s))
-    .map((s) => {
-      const pt: SessionPoint = { sessionId: s.id, date: s.date, effort: s.setup?.effort ?? '', scored: 0, zone: 0, targets: 0, fbScored: 0, fbZone: 0, fbMph: [] };
-      for (const p of bySession.get(s.id) ?? []) {
-        const fb = isFastball(p.pitchType);
-        if (p.call !== '?') {
-          pt.scored += 1;
-          if (p.call !== 'O') pt.zone += 1;
-          if (p.call === 'T') pt.targets += 1;
-          if (fb) {
-            pt.fbScored += 1;
-            if (p.call !== 'O') pt.fbZone += 1;
-          }
-        }
-        if (fb && typeof p.mph === 'number' && Number.isFinite(p.mph)) pt.fbMph.push(p.mph);
+    const s = byId.get(p.sessionId);
+    if (s && !isFixedMiddle(s)) continue;
+    const key = `${p.athleteId}|${p.date}`;
+    let pt = days.get(key);
+    if (!pt) {
+      pt = { sessionId: key, date: p.date, effort: '', effortAt: '', scored: 0, zone: 0, targets: 0, fbScored: 0, fbZone: 0, fbMph: [] };
+      days.set(key, pt);
+    }
+    const effort = s?.setup?.effort ?? '';
+    const startedAt = s?.startedAt ?? '';
+    if (effort && startedAt >= pt.effortAt) { pt.effort = effort; pt.effortAt = startedAt; }
+    const fb = isFastball(p.pitchType);
+    if (p.call !== '?') {
+      pt.scored += 1;
+      if (p.call !== 'O') pt.zone += 1;
+      if (p.call === 'T') pt.targets += 1;
+      if (fb) {
+        pt.fbScored += 1;
+        if (p.call !== 'O') pt.fbZone += 1;
       }
-      return pt;
-    })
+    }
+    if (fb && typeof p.mph === 'number' && Number.isFinite(p.mph)) pt.fbMph.push(p.mph);
+  }
+  return [...days.values()]
+    .map(({ effortAt: _e, ...pt }) => pt)
     .filter((pt) => pt.scored > 0 || pt.fbMph.length > 0)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.sessionId.localeCompare(b.sessionId));
+    .sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /** Splits a time-ordered list into the earlier and recent windows used for every trend. */
@@ -183,9 +197,7 @@ function sum(list: readonly SessionPoint[], k: 'scored' | 'zone' | 'targets' | '
 }
 
 export function pitcherProgress(athleteId: string, sessions: readonly PitchSession[], pitches: readonly PitchRecord[], checkins: readonly CheckIn[]): PitcherProgress {
-  const mine = sessions.filter((s) => s.athleteId === athleteId);
-  const mineIds = new Set(mine.map((s) => s.id));
-  const points = sessionPoints(mine, pitches.filter((p) => mineIds.has(p.sessionId)));
+  const points = sessionPoints(sessions, pitches.filter((p) => p.athleteId === athleteId));
   const scoredPts = points.filter((p) => p.scored > 0);
   const { earlier, recent } = windows(scoredPts);
   const enough = scoredPts.length >= MIN_BULLPENS_FOR_TREND;
@@ -199,7 +211,7 @@ export function pitcherProgress(athleteId: string, sessions: readonly PitchSessi
   const sameEffort = radar.filter((p) => p.effort === veloEffort);
   const vw = windows(sameEffort);
   const recentMph = vw.recent.flatMap((p) => p.fbMph);
-  const velo = meanChange(recentMph, vw.earlier.flatMap((p) => p.fbMph), sameEffort.length >= MIN_BULLPENS_FOR_TREND, 0.4);
+  const velo = withDays(meanChange(recentMph, vw.earlier.flatMap((p) => p.fbMph), sameEffort.length >= MIN_BULLPENS_FOR_TREND, 0.4), vw);
 
   const arms = armPoints(checkins.filter((c) => c.athleteId === athleteId));
   const scaled = arms.filter((a) => a.scale !== null);
@@ -210,9 +222,9 @@ export function pitcherProgress(athleteId: string, sessions: readonly PitchSessi
     athleteId,
     bullpens: scoredPts.length,
     points,
-    zone: proportionChange(sum(recent, 'zone'), sum(recent, 'scored'), sum(earlier, 'zone'), sum(earlier, 'scored'), enough),
-    target: proportionChange(sum(recent, 'targets'), sum(recent, 'scored'), sum(earlier, 'targets'), sum(earlier, 'scored'), enough),
-    fbZone: proportionChange(sum(fbw.recent, 'fbZone'), sum(fbw.recent, 'fbScored'), sum(fbw.earlier, 'fbZone'), sum(fbw.earlier, 'fbScored'), fbPts.length >= MIN_BULLPENS_FOR_TREND),
+    zone: withDays(proportionChange(sum(recent, 'zone'), sum(recent, 'scored'), sum(earlier, 'zone'), sum(earlier, 'scored'), enough), { recent, earlier }),
+    target: withDays(proportionChange(sum(recent, 'targets'), sum(recent, 'scored'), sum(earlier, 'targets'), sum(earlier, 'scored'), enough), { recent, earlier }),
+    fbZone: withDays(proportionChange(sum(fbw.recent, 'fbZone'), sum(fbw.recent, 'fbScored'), sum(fbw.earlier, 'fbZone'), sum(fbw.earlier, 'fbScored'), fbPts.length >= MIN_BULLPENS_FOR_TREND), fbw),
     velo,
     veloEffort,
     veloPoints: sameEffort.map((p) => ({ date: p.date, mean: r1(meanSd(p.fbMph).mean), high: Math.max(...p.fbMph), n: p.fbMph.length })),

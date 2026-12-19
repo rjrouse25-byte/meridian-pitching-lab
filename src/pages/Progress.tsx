@@ -2,7 +2,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
 import { db, displayName } from '../db';
 import { Photo, navigate } from '../components/common';
-import { gradeLabel } from '../lib/grade';
+import { Spark } from '../components/Spark';
+import { TrendPill } from '../components/BullpenTrends';
 import { prettyDate } from '../lib/bullpen';
 import {
   GROUPS,
@@ -14,7 +15,6 @@ import {
   rankBest,
   rankChange,
   weeklyZone,
-  type Change,
   type GroupKey,
   type PitcherProgress,
   type RankMetric,
@@ -37,155 +37,6 @@ function useProgress() {
     athletes.sort((x, y) => x.lastName.localeCompare(y.lastName) || x.firstName.localeCompare(y.firstName));
     return { athletes, progress };
   }, []);
-}
-
-// ---------------------------------------------------------------------------
-// Small pieces
-
-const UNIT: Record<string, string> = { pct: '%', mph: ' mph', scale: '' };
-
-function changeWords(c: Change, unit: 'pct' | 'mph' | 'scale', what: string): string {
-  const u = UNIT[unit];
-  const pts = unit === 'pct' ? ' points' : u;
-  if (c.direction === 'early') {
-    return c.recent === null ? `No ${what} yet.` : `${c.recent}${u} so far (${c.recentN} ${what}). Trend shows after ${MIN_BULLPENS_FOR_TREND} bullpens.`;
-  }
-  const base = `${c.recent}${u} lately (${c.recentN} ${what}) against ${c.earlier}${u} before (${c.earlierN})`;
-  const d = c.diff ?? 0;
-  const sign = d > 0 ? '+' : '';
-  if (c.direction === 'flat') return `${base}: ${sign}${d}${pts}, within normal bounce.`;
-  return `${base}: ${sign}${d}${pts}.`;
-}
-
-function TrendPill({ c, higherIsBetter = true }: { c: Change; higherIsBetter?: boolean }) {
-  if (c.direction === 'early') return <span className="pill">Too early</span>;
-  if (c.direction === 'flat') return <span className="pill">Steady</span>;
-  const good = (c.direction === 'up') === higherIsBetter;
-  const word = c.direction === 'up' ? '▲ Up' : '▼ Down';
-  return <span className={`pill ${higherIsBetter ? (good ? 'ok' : 'warn') : ''}`}>{word}</span>;
-}
-
-/** One series over time. Dots are bullpens (or reports); tap a dot for its numbers. */
-function Spark({ points, unit, min, max, label }: { points: Array<{ x: string; y: number; note: string }>; unit: string; min?: number; max?: number; label: string }) {
-  const [hit, setHit] = useState<number | null>(null);
-  if (points.length === 0) return null;
-  const W = 320, H = 110, L = 34, R = 10, T = 10, B = 22;
-  const ys = points.map((p) => p.y);
-  let lo = min ?? Math.min(...ys);
-  let hi = max ?? Math.max(...ys);
-  if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
-  const x = (i: number) => (points.length === 1 ? (L + W - R) / 2 : L + (i * (W - L - R)) / (points.length - 1));
-  const y = (v: number) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
-  const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.y).toFixed(1)}`).join(' ');
-  const shown = hit ?? points.length - 1;
-  return (
-    <figure className="spark">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
-        {[lo, hi].map((v) => (
-          <g key={v}>
-            <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="spark-grid" />
-            <text x={L - 4} y={y(v) + 4} textAnchor="end" className="spark-axis">{Math.round(v)}{unit}</text>
-          </g>
-        ))}
-        <text x={L} y={H - 4} className="spark-axis">{prettyDate(points[0].x)}</text>
-        {points.length > 1 && <text x={W - R} y={H - 4} textAnchor="end" className="spark-axis">{prettyDate(points[points.length - 1].x)}</text>}
-        {points.length > 1 && <path d={path} className="spark-line" />}
-        {points.map((p, i) => (
-          <g key={i} onClick={() => setHit(i)} style={{ cursor: 'pointer' }}>
-            <circle cx={x(i)} cy={y(p.y)} r={14} fill="transparent" />
-            <circle cx={x(i)} cy={y(p.y)} r={i === shown ? 5.5 : 4} className="spark-dot" />
-            <title>{`${prettyDate(p.x)}: ${p.note}`}</title>
-          </g>
-        ))}
-      </svg>
-      <figcaption className="hint">{prettyDate(points[shown].x)}: {points[shown].note}</figcaption>
-    </figure>
-  );
-}
-
-const pctOf = (n: number, d: number) => Math.round((n / d) * 1000) / 10;
-
-// ---------------------------------------------------------------------------
-// One pitcher
-
-export function PitcherProgressPage({ id }: { id: string }) {
-  const data = useProgress();
-  if (!data) return null;
-  const a = data.athletes.find((x) => x.id === id);
-  const p = data.progress.get(id);
-  if (!a || !p) return <p className="empty">Player not found.</p>;
-  const scored = p.points.filter((pt) => pt.scored > 0);
-  const fb = p.points.filter((pt) => pt.fbScored > 0);
-  const recentArm = p.armPoints.slice(-12);
-  return (
-    <div>
-      <header className="page-head">
-        <button className="btn ghost" onClick={() => navigate('/progress')}>‹ Progress</button>
-      </header>
-      <div className="lane-head">
-        <Photo athlete={a} size={56} />
-        <div>
-          <h1 className="lane-name">{displayName(a)}</h1>
-          <p className="hint">{[a.level, gradeLabel(a.gradYear)].filter(Boolean).join(' · ')} · {p.bullpens} bullpen{p.bullpens === 1 ? '' : 's'} charted</p>
-        </div>
-      </div>
-      <p className="hint">Compared with his own earlier bullpens. Lately means his last {MIN_BULLPENS_FOR_TREND} or fewer bullpens; before means the ones just ahead of those.</p>
-
-      <section className="panel">
-        <div className="session-top"><h2>Zone %</h2><TrendPill c={p.zone} /></div>
-        <p>{changeWords(p.zone, 'pct', 'pitches')}</p>
-        <Spark label="Zone percent by bullpen" unit="%" min={0} max={100} points={scored.map((pt) => ({ x: pt.date, y: pctOf(pt.zone, pt.scored), note: `${pt.zone} of ${pt.scored} in the zone` }))} />
-      </section>
-
-      <section className="panel">
-        <div className="session-top"><h2>Target %</h2><TrendPill c={p.target} /></div>
-        <p>{changeWords(p.target, 'pct', 'pitches')}</p>
-        <Spark label="Target percent by bullpen" unit="%" min={0} max={100} points={scored.map((pt) => ({ x: pt.date, y: pctOf(pt.targets, pt.scored), note: `${pt.targets} of ${pt.scored} on target` }))} />
-      </section>
-
-      <section className="panel">
-        <div className="session-top"><h2>Fastball zone %</h2><TrendPill c={p.fbZone} /></div>
-        <p>{changeWords(p.fbZone, 'pct', 'fastballs')}</p>
-        <Spark label="Fastball zone percent by bullpen" unit="%" min={0} max={100} points={fb.map((pt) => ({ x: pt.date, y: pctOf(pt.fbZone, pt.fbScored), note: `${pt.fbZone} of ${pt.fbScored} fastballs in the zone` }))} />
-      </section>
-
-      <section className="panel">
-        <div className="session-top"><h2>Fastball velocity</h2><TrendPill c={p.velo} /></div>
-        {p.veloPoints.length === 0 ? (
-          <p className="hint">No radar readings yet. Velocity comes from bullpens thrown in the radar lane.</p>
-        ) : (
-          <>
-            <p>{changeWords(p.velo, 'mph', 'radar fastballs')}{p.topMph !== null && ` Top lately: ${p.topMph} mph.`}</p>
-            <p className="hint">Only bullpens at {p.veloEffort ? `${p.veloEffort} effort` : 'the same effort setting'} are compared, since effort changes speed.</p>
-            <Spark label="Average fastball velocity by bullpen" unit="" points={p.veloPoints.map((v) => ({ x: v.date, y: v.mean, note: `average ${v.mean} mph, top ${v.high}, ${v.n} radar fastball${v.n === 1 ? '' : 's'}` }))} />
-          </>
-        )}
-      </section>
-
-      <section className="panel private">
-        <div className="session-top"><h2>Arm check-ins</h2><TrendPill c={p.arm} higherIsBetter={false} /></div>
-        <p className="hint">Private to coaches. His own trend only: never part of rankings or comparisons. A rising number is a reason to talk with him and the athletic trainer. It is not a diagnosis or clearance.</p>
-        {p.armPoints.length === 0 ? (
-          <p className="hint">No arm check-ins yet.</p>
-        ) : (
-          <>
-            {p.arm.recent !== null && <p>{changeWords(p.arm, 'scale', 'check-ins')} (0 is nothing, 10 is worst.)</p>}
-            <Spark label="Arm number by check-in" unit="" min={0} max={10} points={p.armPoints.filter((x) => x.scale !== null).map((x) => ({ x: x.date, y: x.scale!, note: `${x.scale} of 10${x.areas.length ? `, ${x.areas.join(', ')}` : ''}${x.pain ? ', pain flagged' : ''}` }))} />
-            <table className="table small">
-              <tbody>
-                {recentArm.slice().reverse().map((x, i) => (
-                  <tr key={i}>
-                    <td>{prettyDate(x.date)}</td>
-                    <td>{x.scale !== null ? `${x.scale} of 10` : x.word ? x.word[0].toUpperCase() + x.word.slice(1) : ''}{x.areas.length ? ` · ${x.areas.join(', ')}` : ''}{x.pain ? ' · pain' : ''}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </>
-        )}
-      </section>
-    </div>
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -219,7 +70,7 @@ export function Progress() {
 
   return (
     <div>
-      <header className="page-head"><h1>Progress</h1></header>
+      <header className="page-head"><h1>Staff stats</h1></header>
       <div className="chips">
         {GROUPS.map(([k, label]) => (
           <button key={k} className={`chip ${group === k ? 'on' : ''}`} onClick={() => setGroup(k)}>{label}</button>
@@ -246,7 +97,7 @@ export function Progress() {
           {derived.weeks.length > 0 && (
             <section className="panel">
               <h2>Zone % by week</h2>
-              <Spark label="Group zone percent by week" unit="%" min={0} max={100} points={derived.weeks.map((w) => ({ x: w.week, y: w.zonePct, note: `week of ${prettyDate(w.week)}: ${w.zonePct}% of ${w.scored} pitches, ${w.pitchers} pitcher${w.pitchers === 1 ? '' : 's'}` }))} />
+              <Spark label="Group zone percent by week" unit="%" min={0} max={100} x={derived.weeks.map((w) => w.week)} series={[{ name: 'Zone', values: derived.weeks.map((w) => w.zonePct) }]} notes={derived.weeks.map((w) => `week of ${prettyDate(w.week)}: ${w.zonePct}% of ${w.scored} pitches, ${w.pitchers} pitcher${w.pitchers === 1 ? '' : 's'}`)} />
               <p className="hint">Which pitchers threw changes week to week, so a dip can be who threw, not a staff slump.</p>
             </section>
           )}
@@ -291,7 +142,7 @@ export function Progress() {
             const p = data.progress.get(a.id)!;
             return (
               <li key={a.id}>
-                <button className="linkrow" onClick={() => navigate(`/progress/${a.id}`)}>
+                <button className="linkrow" onClick={() => navigate(`/athlete/${a.id}`)}>
                   <span>{displayName(a)}<br /><span className="hint">{p.bullpens} bullpen{p.bullpens === 1 ? '' : 's'}{p.zone.recent !== null ? ` · zone ${p.zone.recent}%` : ''}{p.velo.recent !== null ? ` · ${p.velo.recent} mph` : ''}</span></span>
                   <TrendPill c={p.zone} />
                 </button>
@@ -299,7 +150,7 @@ export function Progress() {
             );
           })}
         </ul>
-        <p className="hint">The pill is zone % lately against his own earlier bullpens. Tap a pitcher for every trend, including his arm check-ins.</p>
+        <p className="hint">The pill is zone % lately against his own earlier bullpens. Tap a pitcher to open his page with his charts over time.</p>
       </section>
     </div>
   );
@@ -317,7 +168,7 @@ function RankList({ title, rows, byId, empty }: { title: string; rows: Array<{ i
             const a = byId.get(r.id)!;
             return (
               <li key={r.id}>
-                <button className="pick" onClick={() => navigate(`/progress/${r.id}`)}>
+                <button className="pick" onClick={() => navigate(`/athlete/${r.id}`)}>
                   <span className="rank-n">{i + 1}</span>
                   <Photo athlete={a} size={36} />
                   <span className="pname"><strong>{displayName(a)}</strong><span className="hint">{r.sub}</span></span>

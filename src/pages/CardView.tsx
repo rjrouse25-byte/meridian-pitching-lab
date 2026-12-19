@@ -58,7 +58,7 @@ export function CardView({ id }: { id: string }) {
       {s.status === 'open' && s.groupId && <button className="btn" onClick={() => navigate(`/practice/group/${s.groupId}`)}>Back to the live group</button>}
 
       <section className="panel">
-        <h2>Summary · {s.source === 'live' ? 'charted live' : s.source === 'paper' ? 'entered from paper' : 'live and paper'}</h2>
+        <h2>Summary · {s.source === 'live' ? 'charted live' : s.source === 'paper' ? 'entered from paper' : s.source === 'helper' ? 'charted by a helper' : 'live and paper'}</h2>
         <SummaryTable rows={rows} previous={previous} />
       </section>
 

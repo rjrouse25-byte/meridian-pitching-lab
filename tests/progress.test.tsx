@@ -47,14 +47,14 @@ const checkIn = (athleteId: string, date: string, extra: Record<string, unknown>
   ({ athleteId, date, at: date, armFeel: '', restriction: 'none', lastResponse: '', recentWork: '', pitchesElsewhereToday: 0, rest: '', planReviewed: false, coachReviewed: false, note: '', ...extra }) as CheckIn;
 
 describe('progress math', () => {
-  it('counts zone, target and fastball pitches per finished fixed-middle bullpen only', () => {
+  it('counts zone, target and fastball pitches per bullpen day, open cards included, moving-target kept out', () => {
     const { sessions, pitches } = build([
       bullpen(A, '2026-12-01', 14, { targets: 4, mph: 70 }),
       bullpen(A, '2026-12-02', 20, { status: 'open' }),
       bullpen(A, '2026-12-03', 20, { kind: 'moving' }),
     ]);
     const pts = sessionPoints(sessions, pitches);
-    expect(pts).toHaveLength(1);
+    expect(pts.map((p) => p.date)).toEqual(['2026-12-01', '2026-12-02']);
     expect(pts[0]).toMatchObject({ scored: 20, zone: 14, targets: 4, fbScored: 10, fbZone: 7 });
     expect(pts[0].fbMph).toHaveLength(10);
   });
@@ -153,7 +153,7 @@ describe('progress pages', () => {
 
     render(<App />);
     await go('/progress');
-    expect(await screen.findByRole('heading', { name: 'Progress' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Staff stats' })).toBeTruthy();
     // 53 + 44 in the zone of 140 scored pitches
     expect(document.querySelector('.stats')!.textContent).toContain('69.3%');
     const rankings = screen.getByRole('heading', { name: 'Rankings' }).closest('section')!;
@@ -165,10 +165,13 @@ describe('progress pages', () => {
 
     const user = userEvent.setup();
     await user.click(within(best).getAllByRole('button')[0]);
+    // His own page: the day-by-day Bullpens table plus the over-time charts.
     expect(await screen.findByRole('heading', { name: 'Fastball velocity' })).toBeTruthy();
-    expect(screen.getByText(/Only bullpens at Moderate effort/)).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Arm check-ins' })).toBeTruthy();
-    expect(screen.getByText(/3 of 10 · Shoulder/)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Day by day' })).toBeTruthy();
+    expect(screen.getByText(/Only Moderate effort days are shown/)).toBeTruthy();
+    expect(screen.getByText(/Last 2 bullpens: 70.5 mph/)).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Top and average fastball velocity by bullpen' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Zone and target percent by bullpen' })).toBeTruthy();
   });
 
   it('switches to a group with no bullpens', async () => {
