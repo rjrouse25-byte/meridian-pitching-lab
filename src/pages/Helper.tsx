@@ -1,32 +1,61 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CallButtons, EFFORT, PitchGrid, RUBBER, START, ScoringKey } from '../components/practice';
 import { BOX_LIMIT, CALL_LABEL, PITCH_TYPES, boiseDate, validMph } from '../lib/bullpen';
 import { encodeCard, loadCards, saveCards, type HelperCard } from '../lib/helper';
+import { helperRoster, helperTeam, pushPending, readHelperLink } from '../lib/sync';
 import { newId } from '../db';
 import type { Call, PitchRecord } from '../types';
 
 /** Charting on a helper's own phone. No roster, no names, no health information. */
-export function Helper() {
+export function Helper({ query = '' }: { query?: string }) {
+  const [linked] = useState(() => {
+    readHelperLink(query);
+    return !!helperTeam();
+  });
   const [cards, setCardsState] = useState<HelperCard[]>(loadCards);
+  const [online, setOnline] = useState(() => navigator.onLine);
+
+  // Send changed cards now, every few seconds, and whenever the signal comes back.
+  useEffect(() => {
+    if (!linked) return;
+    const go = () => void pushPending().then(() => setCardsState(loadCards()));
+    const on = () => { setOnline(navigator.onLine); go(); };
+    go();
+    const t = setInterval(go, 8000);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', on);
+    return () => { clearInterval(t); window.removeEventListener('online', on); window.removeEventListener('offline', on); };
+  }, [linked]);
   const [active, setActive] = useState<string | null>(() => loadCards().find((c) => !isDone(c))?.id ?? null);
   const [adding, setAdding] = useState(false);
   const setCards = (c: HelperCard[]) => {
     setCardsState(c);
     saveCards(c);
+    if (linked) void pushPending().then(() => setCardsState(loadCards()));
   };
+  const touch = (c: HelperCard, prev?: HelperCard): HelperCard => ({ ...c, dirty: true, version: (prev?.version ?? c.version ?? 0) + 1 });
   const today = boiseDate();
   const open = cards.filter((c) => !isDone(c));
   const card = cards.find((c) => c.id === active) ?? null;
-  const update = (c: HelperCard) => setCards(cards.map((x) => (x.id === c.id ? c : x)));
+  const update = (c: HelperCard) => {
+    const fresh = loadCards();
+    setCards(fresh.map((x) => (x.id === c.id ? touch(c, x) : x)));
+  };
+  const waiting = cards.filter((c) => c.dirty).length;
 
   return (
     <div className="helper">
       <header className="page-head">
         <div>
           <h1>Helper charting</h1>
-          <p className="hint">Chart with player codes only. When a pitcher finishes, send his card to the head coach.</p>
+          <p className="hint">{linked ? 'Pitches go to the head coach automatically.' : 'When a pitcher finishes, send his card to the head coach.'}</p>
         </div>
       </header>
+      {linked && (
+        <p className={`sync-line ${waiting ? 'wait' : 'ok'}`} role="status">
+          {waiting ? `${waiting} card${waiting === 1 ? '' : 's'} waiting to send${online ? '' : ', no signal. They send when it comes back.'}` : 'Everything sent to the head coach.'}
+        </p>
+      )}
 
       {open.length > 1 && (
         <div className="lane-tabs" role="tablist">
@@ -41,7 +70,7 @@ export function Helper() {
 
       {(adding || open.length === 0) && (
         <NewCard
-          onStart={(c) => { setCards([...cards, c]); setActive(c.id); setAdding(false); }}
+          onStart={(c) => { setCards([...loadCards(), touch(c)]); setActive(c.id); setAdding(false); }}
           onCancel={open.length ? () => setAdding(false) : undefined}
           last={cards[cards.length - 1]}
         />
@@ -71,6 +100,7 @@ function isDone(c: HelperCard): boolean {
 
 function NewCard({ onStart, onCancel, last }: { onStart: (c: HelperCard) => void; onCancel?: () => void; last?: HelperCard }) {
   const [code, setCode] = useState('');
+  const roster = helperRoster();
   const [effort, setEffort] = useState(last?.effort ?? '');
   const [start, setStart] = useState(last?.start ?? '');
   const [rubber, setRubber] = useState('');
@@ -81,8 +111,16 @@ function NewCard({ onStart, onCancel, last }: { onStart: (c: HelperCard) => void
   return (
     <section className="panel">
       <h2>New pitcher</h2>
+      {roster.length > 0 && (
+        <>
+          <div className="label">Tap the pitcher</div>
+          <div className="chips">
+            {roster.map(([c, n]) => <button key={c} type="button" className={`chip ${full === c ? 'on' : ''}`} aria-pressed={full === c} onClick={() => setCode(c)}>{n}</button>)}
+          </div>
+        </>
+      )}
       <label>
-        Player code from the head coach
+        {roster.length ? 'Or type his code' : 'Player code from the head coach'}
         <input value={code} onChange={(e) => setCode(e.target.value)} autoCapitalize="characters" autoComplete="off" aria-describedby="code-hint" />
       </label>
       <p className="hint" id="code-hint">{ok ? `Code ${full}` : 'Three letters or numbers after P-'}</p>

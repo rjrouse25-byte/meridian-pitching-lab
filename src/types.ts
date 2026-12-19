@@ -193,7 +193,7 @@ export interface PitchSession {
   planned: string[]; // 20 slots, '' when nothing is planned
   status: 'open' | 'finished';
   stopped: boolean; // ended through Stop and report
-  source: 'live' | 'paper' | 'mixed';
+  source: 'live' | 'paper' | 'mixed' | 'helper';
   note: string;
   startedAt: string;
   finishedAt: string | null;

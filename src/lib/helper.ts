@@ -24,6 +24,8 @@ export interface HelperCard {
   note: string;
   done?: boolean;
   sentAt?: string;
+  dirty?: boolean; // changed since the last automatic send
+  version?: number;
 }
 
 const HEADER = 'MERIDIAN BULLPEN CARD v1';
@@ -48,7 +50,7 @@ const clean = (s: string) => s.replace(/[|\n\r]/g, ' ').trim();
 export function encodeCard(c: HelperCard): string {
   const lines = [
     HEADER,
-    `card|${c.id}|${clean(c.code)}|${c.date}|${clean(c.effort)}|${clean(c.start)}|${clean(c.rubber)}|${c.stopped ? 'stopped' : 'ok'}|${c.limit}`,
+    `card|${c.id}|${clean(c.code)}|${c.date}|${clean(c.effort)}|${clean(c.start)}|${clean(c.rubber)}|${c.stopped ? 'stopped' : c.done ? 'done' : 'ok'}|${c.limit}`,
     ...c.pitches.map((p) => `${p.seq}|${p.type || '-'}|${p.call}|${p.mph ?? '-'}`),
   ];
   if (c.note.trim()) lines.push(`note|${clean(c.note)}`);
@@ -67,7 +69,7 @@ export function decodeCards(text: string): HelperCard[] {
     if (parts[0] === 'card') {
       const [, id, code, date, effort, start, rubber, status, limit] = parts;
       if (!id || !/^P-[0-9A-Z]{3}$/.test(code ?? '') || !/^\d{4}-\d{2}-\d{2}$/.test(date ?? '')) throw new Error('This card is missing its player code or date.');
-      cur = { id, code, date, effort: effort ?? '', start: start ?? '', rubber: rubber ?? '', stopped: status === 'stopped', limit: Number(limit) || BOX_LIMIT, pitches: [], note: '' };
+      cur = { id, code, date, effort: effort ?? '', start: start ?? '', rubber: rubber ?? '', stopped: status === 'stopped', done: status === 'done', limit: Number(limit) || BOX_LIMIT, pitches: [], note: '' };
       cards.push(cur);
     } else if (parts[0] === 'note' && cur) {
       cur.note = parts.slice(1).join(' ');
@@ -92,7 +94,7 @@ export function toRecords(card: HelperCard, athleteId: string): { session: Pitch
   const session: PitchSession = {
     id: `helper-${card.id}`, athleteId, date: card.date, groupId: null, lane: 0, radar: card.pitches.some((p) => p.mph !== null),
     ceiling: card.limit ?? getSettings().ceiling, setup: { ...BLANK_SETUP, effort: card.effort, start: card.start, rubber: card.rubber },
-    planned: emptyPlan(), status: 'finished', stopped: card.stopped, source: 'paper', note: card.note ? `Helper note: ${card.note}` : 'Charted by a helper',
+    planned: emptyPlan(), status: 'finished', stopped: card.stopped, source: 'helper', note: card.note ? `Helper note: ${card.note}` : 'Charted by a helper',
     startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(),
   };
   const pitches = card.pitches.map((p) => ({
@@ -118,4 +120,30 @@ export async function ensureSession(db: LabDB, session: PitchSession): Promise<v
       await addConcern(db, { athleteId: session.athleteId, date: session.date, kind: 'stop', blocking: true, note: session.note, sessionId: session.id });
     }
   });
+}
+
+/** Makes this phone match the helper's card exactly: adds, corrects and removes pitches. Returns true if anything changed. */
+export async function mirrorCard(db: LabDB, card: HelperCard, athleteId: string): Promise<boolean> {
+  const { session, pitches } = toRecords(card, athleteId);
+  await ensureSession(db, session);
+  let changed = false;
+  await db.transaction('rw', [db.pitches, db.sessions], async () => {
+    await db.sessions.update(session.id, { setup: session.setup, note: session.note, radar: session.radar });
+    const saved = await db.pitches.where('sessionId').equals(session.id).toArray();
+    const want = new Set(pitches.map((p) => p.id));
+    for (const s of saved) {
+      if (!want.has(s.id)) {
+        await db.pitches.delete(s.id);
+        changed = true;
+      }
+    }
+    for (const p of pitches) {
+      const s = saved.find((x) => x.id === p.id);
+      if (!s || s.pitchType !== p.pitchType || s.call !== p.call || s.mph !== p.mph) {
+        await db.pitches.put(s ? { ...p, at: s.at } : p);
+        changed = true;
+      }
+    }
+  });
+  return changed;
 }
