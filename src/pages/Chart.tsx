@@ -66,8 +66,8 @@ export function Chart({ pick }: { pick?: string | null }) {
           const n = todays.count.get(id) ?? 0;
           return (
             <button key={id} role="tab" aria-selected={id === active} className={`pchip ${id === active ? 'on' : ''} ${n >= ceiling ? 'done' : ''}`} onClick={() => choose(id)}>
-              <Photo athlete={a} size={32} />
-              <span className="pc-name">{a.preferredName || a.firstName} {a.lastName.charAt(0)}.</span>
+              <Photo athlete={a} size={52} />
+              <span className="pc-name">{displayName(a)}</span>
               <span className="pc-count">{n}/{ceiling}</span>
             </button>
           );
@@ -96,7 +96,7 @@ function Picker({ athletes, todays, onPick }: { athletes: Athlete[]; todays: str
       <div className="pgrid-pick">
         {sorted.map((a) => (
           <button key={a.id} className={`ptile ${todays.includes(a.id) ? 'on' : ''}`} onClick={() => onPick(a.id)}>
-            <Photo athlete={a} size={56} />
+            <Photo athlete={a} size={72} />
             <span>{displayName(a)}</span>
           </button>
         ))}

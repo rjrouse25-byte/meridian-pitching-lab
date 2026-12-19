@@ -191,7 +191,7 @@ describe('practice bullpen', () => {
     expect((await screen.findByRole('status')).textContent).toContain('Saved #1');
     await user.click(screen.getByRole('button', { name: 'Z Zone' }));
     await screen.findByText(/Saved #2/);
-    expect(await screen.findByRole('tab', { name: /Mason B\..*2\/12/ })).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: /Mason Brooks.*2\/12/ })).toBeTruthy();
 
     // Second pitcher, no check-in needed; every card takes radar.
     await user.click(screen.getByRole('button', { name: '+ Pitcher' }));
@@ -200,7 +200,7 @@ describe('practice bullpen', () => {
     await user.type(screen.getByLabelText('Radar mph for this pitch'), '70');
     await user.click(screen.getByRole('button', { name: 'O Out' }));
     await screen.findByText(/Saved #1/);
-    expect(await screen.findByRole('tab', { name: /Jack T\..*1\/12/ })).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: /Jack Thornton.*1\/12/ })).toBeTruthy();
 
     // Back to Mason after his break: his card continues at pitch 3.
     await user.click(screen.getByRole('tab', { name: /Mason/ }));

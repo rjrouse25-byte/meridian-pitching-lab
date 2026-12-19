@@ -263,14 +263,14 @@ a.btn { text-decoration: none; }
 /* Chart: one strip of today's pitchers, tap to switch */
 .pstrip { display: flex; gap: 6px; overflow-x: auto; position: sticky; top: 0; z-index: 6; background: var(--bg); padding: calc(env(safe-area-inset-top) + 4px) 0 8px; margin-top: -8px; scrollbar-width: none; }
 .pstrip::-webkit-scrollbar { display: none; }
-.pchip { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 2px; font: inherit; color: var(--fg); background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 6px 8px; min-width: 76px; cursor: pointer; }
+.pchip { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 120px; font: inherit; color: var(--fg); background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 6px 8px; min-width: 76px; cursor: pointer; }
 .pchip.on { border-color: var(--navy); background: var(--navy); color: #fff; }
 .pchip.on .pc-count { color: var(--maize); }
 .pchip.done:not(.on) { opacity: .65; }
 .pchip.add { justify-content: center; font-weight: 700; border-style: dashed; }
-.pc-name { font-size: 14px; font-weight: 700; white-space: nowrap; }
+.pc-name { font-size: 14px; font-weight: 700; line-height: 1.15; text-align: center; }
 .pc-count { font-weight: 800; font-size: 14px; font-variant-numeric: tabular-nums; }
-.pgrid-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
-.ptile { display: flex; flex-direction: column; align-items: center; gap: 4px; font: inherit; font-size: 14px; font-weight: 600; color: var(--fg); background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 8px 4px; cursor: pointer; text-align: center; }
+.pgrid-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.ptile { display: flex; flex-direction: column; align-items: center; gap: 4px; font: inherit; font-size: 16px; font-weight: 700; color: var(--fg); background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 8px 4px; cursor: pointer; text-align: center; }
 .ptile.on { border-color: var(--navy); }
 .chart-cta { width: 100%; margin-bottom: 12px; }
