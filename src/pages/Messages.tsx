@@ -26,7 +26,7 @@ export function Messages({ date: given }: { date?: string | null }) {
       const mine = checkins.filter((c) => c.athleteId === id).sort((x, y) => x.at.localeCompare(y.at));
       const last = mine.at(-1);
       const cards = sessions.filter((s) => s.athleteId === id).map((s) => pitches.filter((p) => p.sessionId === s.id));
-      const stop = mine.some((c) => c.armFeel === 'pain' || c.lastResponse === 'pain' || c.restriction === 'yes')
+      const stop = mine.some((c) => c.flag === 'pain' || c.flag === 'restriction' || c.armFeel === 'pain' || c.lastResponse === 'pain' || c.restriction === 'yes')
         || concerns.some((c) => c.athleteId === id && c.blocking && !c.resolvedAt);
       return { a, armFeel: last?.armFeel ?? '', stop, bullpen: cards.some((c) => c.length) ? pool(cards.filter((c) => c.length)) : null };
     }).filter((x): x is NonNullable<typeof x> => x !== null).sort((x, y) => x.a.lastName.localeCompare(y.a.lastName));

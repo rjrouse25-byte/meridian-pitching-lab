@@ -8,7 +8,6 @@ import type {
   Concern,
   ConcernKind,
   IntakeRecord,
-  PitchPlan,
   PitchRecord,
   PitchSession,
   SessionSetup,
@@ -162,12 +161,31 @@ export function playerCode(id: string): string {
   return `P-${out}`;
 }
 
-export const BLANK_SETUP: SessionSetup = { rubber: '', start: '', surface: 'Mound', distance: '60.5', effort: '' };
+export const BLANK_SETUP: SessionSetup = { rubber: '', start: '', surface: 'Mound', distance: '', effort: '' };
+
+/** One setting for everyone at this practice. Stored on this device. */
+export interface PracticeSettings {
+  ceiling: number; // pitches each pitcher may throw today
+  effort: string;
+}
+const SETTINGS_KEY = 'practice.settings';
+export function getSettings(): PracticeSettings {
+  try {
+    const v = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}');
+    const ceiling = Number.isInteger(v.ceiling) && v.ceiling >= 0 ? v.ceiling : BOX_LIMIT;
+    return { ceiling, effort: typeof v.effort === 'string' ? v.effort : '' };
+  } catch {
+    return { ceiling: BOX_LIMIT, effort: '' };
+  }
+}
+export function saveSettings(p: PracticeSettings): void {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(p));
+}
 
 // ---------------------------------------------------------------------------
 // Readiness gate
 
-export type GateStatus = 'ready' | 'hold' | 'not-today' | 'no-plan' | 'needs-checkin' | 'review';
+export type GateStatus = 'ready' | 'hold' | 'not-today' | 'needs-checkin';
 
 export interface Gate {
   status: GateStatus;
@@ -181,94 +199,78 @@ export function intakeHold(intakes: IntakeRecord[]): boolean {
   return latest.status === 'approved' ? latest.approvedHold : latest.proposal.hold;
 }
 
-/** Open items in a check-in that need a coach to look before throwing. */
-export function openItems(c: CheckIn): string[] {
-  const items: string[] = [];
-  if (!c.armFeel) items.push('How the arm feels today is unknown.');
-  if (!c.restriction) items.push('Restriction status is unknown.');
-  if (!c.lastResponse) items.push('Response to the last session is unknown.');
-  if (c.lastResponse === 'sore') items.push('Was sore or tired after the last session.');
-  if (!c.recentWork) items.push('Recent throwing on other teams is unknown.');
-  if (c.recentWork === 'hard') items.push('Pitched or threw hard elsewhere since the last session.');
-  if (c.pitchesElsewhereToday === null) items.push('Pitches already thrown today elsewhere are unknown.');
-  if (!c.rest) items.push('Rest since the last outing is unknown.');
-  if (!c.planReviewed) items.push('Today\'s plan has not been reviewed with him.');
-  return items;
-}
-
-/** True when a check-in answer means no throwing today, whatever else is entered later. */
+/** True when a check-in means no throwing today, whatever is entered later. */
 export function stopsToday(c: CheckIn): boolean {
-  return c.armFeel === 'tired' || c.armFeel === 'sore' || c.armFeel === 'pain' || c.restriction === 'yes' || c.lastResponse === 'pain' || c.rest === 'short';
+  return c.flag === 'pain' || c.flag === 'restriction'
+    // Answers from the first version of the check-in.
+    || c.armFeel === 'tired' || c.armFeel === 'sore' || c.armFeel === 'pain' || c.restriction === 'yes' || c.lastResponse === 'pain' || c.rest === 'short';
 }
 
-export function gate(input: {
-  plan: PitchPlan | undefined;
-  checkinsToday: CheckIn[];
-  concerns: Concern[];
-  intakes: IntakeRecord[];
-}): Gate {
-  const { plan, checkinsToday, concerns, intakes } = input;
-  const open = concerns.filter((c) => c.blocking && !c.resolvedAt);
-  if (open.length) {
+/** Deterministic. The 0 to 10 number is tracked, never used to clear anyone. */
+export function gate(input: { checkinsToday: CheckIn[]; concerns: Concern[]; intakes: IntakeRecord[] }): Gate {
+  const { checkinsToday, concerns, intakes } = input;
+  if (concerns.some((c) => c.blocking && !c.resolvedAt)) {
     return { status: 'hold', canThrow: false, reasons: ['On hold until the school\'s return process is recorded. A new check-in cannot clear it.'] };
   }
   if (intakeHold(intakes)) {
     return { status: 'hold', canThrow: false, reasons: ['The throwing-history questionnaire has a hold. Review it in History.'] };
   }
   if (checkinsToday.some(stopsToday)) {
-    return { status: 'not-today', canThrow: false, reasons: ['Check-in today means no throwing today.'] };
+    return { status: 'not-today', canThrow: false, reasons: ['Pain or a restriction at check-in today. No throwing today.'] };
   }
-  if (!plan || plan.ceiling === null || !plan.approvedAt) {
-    return { status: 'no-plan', canThrow: false, reasons: ['No approved plan with a pitch ceiling. No live throwing.'] };
-  }
-  const latest = [...checkinsToday].sort((a, b) => (a.at < b.at ? 1 : -1))[0];
-  if (!latest) return { status: 'needs-checkin', canThrow: false, reasons: ['Check in privately before he throws.'] };
-  if (latest.armFeel !== 'good' || latest.restriction !== 'none') {
-    return { status: 'review', canThrow: false, reasons: ['Arm feel and restriction both need an answer before throwing.'] };
-  }
-  const items = openItems(latest);
-  if (items.length && !latest.coachReviewed) return { status: 'review', canThrow: false, reasons: items };
+  if (!checkinsToday.length) return { status: 'needs-checkin', canThrow: false, reasons: ['Arm check-in first.'] };
   return { status: 'ready', canThrow: true, reasons: [] };
 }
 
 export interface AthleteDay {
   gate: Gate;
-  plan: PitchPlan | undefined;
-  usedToday: number; // bullpen pitches on every card today, plus pitches reported elsewhere today
+  usedToday: number; // bullpen pitches on every card today
   concerns: Concern[];
+  lastScale: number | null; // most recent arm number before today
+  todayScale: number | null;
+  todayAreas: string[];
 }
 
 export async function loadDay(db: LabDB, athleteId: string, date: string): Promise<AthleteDay> {
-  const [plan, checkinsToday, concerns, intakes, pitchesToday] = await Promise.all([
-    db.plans.get(athleteId),
-    db.checkins.where('athleteId').equals(athleteId).filter((c) => c.date === date).toArray(),
+  const [checkins, concerns, intakes, pitchesToday] = await Promise.all([
+    db.checkins.where('athleteId').equals(athleteId).toArray(),
     db.concerns.where('athleteId').equals(athleteId).toArray(),
     db.intakes.where('athleteId').equals(athleteId).toArray(),
     db.pitches.where('athleteId').equals(athleteId).filter((p) => p.date === date).count(),
   ]);
+  const sorted = checkins.sort((a, b) => a.at.localeCompare(b.at));
+  const checkinsToday = sorted.filter((c) => c.date === date);
   const elsewhere = Math.max(0, ...checkinsToday.map((c) => c.pitchesElsewhereToday ?? 0));
-  return { gate: gate({ plan, checkinsToday, concerns, intakes }), plan, usedToday: pitchesToday + elsewhere, concerns };
+  const before = sorted.filter((c) => c.date < date && typeof c.armScale === 'number');
+  const latestToday = [...checkinsToday].reverse().find((c) => typeof c.armScale === 'number');
+  return {
+    gate: gate({ checkinsToday, concerns, intakes }),
+    usedToday: pitchesToday + elsewhere,
+    concerns,
+    lastScale: before.length ? (before[before.length - 1].armScale as number) : null,
+    todayScale: latestToday ? (latestToday.armScale as number) : null,
+    todayAreas: latestToday?.areas ?? [],
+  };
 }
 
 // ---------------------------------------------------------------------------
 // Writes
 
 const now = () => new Date().toISOString();
-const ALL = (db: LabDB) => [db.sessions, db.pitches, db.plans, db.checkins, db.concerns, db.intakes];
+const ALL = (db: LabDB) => [db.sessions, db.pitches, db.checkins, db.concerns, db.intakes];
 
 export function emptyPlan(): string[] {
   return Array.from({ length: BOX_LIMIT }, () => '');
 }
 
-export async function startGroup(db: LabDB, athleteIds: string[], radarLane = 1, date = boiseDate()): Promise<string> {
+export async function startGroup(db: LabDB, athleteIds: string[], radarLane = 1, date = boiseDate(), settings: PracticeSettings = getSettings()): Promise<string> {
   if (athleteIds.length < 1 || athleteIds.length > 3) throw new Error('Pick one to three players.');
   if (new Set(athleteIds).size !== athleteIds.length) throw new Error('Each lane needs a different player.');
   const groupId = newId();
-  const plans = await db.plans.bulkGet(athleteIds);
   await db.sessions.bulkAdd(
     athleteIds.map((athleteId, i) => ({
-      id: newId(), athleteId, date, groupId, lane: i + 1, radar: i + 1 === radarLane,
-      setup: { ...BLANK_SETUP, ...(plans[i]?.setup ?? {}) }, planned: emptyPlan(), status: 'open' as const, stopped: false,
+      id: newId(), athleteId, date, groupId, lane: i + 1, radar: i + 1 === radarLane, ceiling: settings.ceiling,
+      setup: { ...BLANK_SETUP, effort: settings.effort }, planned: emptyPlan(), status: 'open' as const, stopped: false,
       source: 'live' as const, note: '', startedAt: now(), finishedAt: null,
     })),
   );
@@ -276,10 +278,10 @@ export async function startGroup(db: LabDB, athleteIds: string[], radarLane = 1,
 }
 
 export async function newPaperSession(db: LabDB, athleteId: string, date: string): Promise<string> {
-  const plan = await db.plans.get(athleteId);
+  const settings = getSettings();
   const id = newId();
   await db.sessions.add({
-    id, athleteId, date, groupId: null, lane: 0, radar: false, setup: { ...BLANK_SETUP, ...(plan?.setup ?? {}) }, planned: emptyPlan(),
+    id, athleteId, date, groupId: null, lane: 0, radar: false, ceiling: settings.ceiling, setup: { ...BLANK_SETUP, effort: settings.effort }, planned: emptyPlan(),
     status: 'finished', stopped: false, source: 'paper', note: '', startedAt: now(), finishedAt: now(),
   });
   return id;
@@ -297,7 +299,7 @@ export async function recordPitch(db: LabDB, sessionId: string, input: { pitchTy
     if (input.mph !== null && !s.radar) throw new Error('Radar readings go only on the radar lane.');
     const rows = await db.pitches.where('sessionId').equals(sessionId).toArray();
     const day = await loadDay(db, s.athleteId, s.date);
-    const left = remaining(rows.length, day.usedToday, day.plan?.ceiling ?? null, !day.gate.canThrow);
+    const left = remaining(rows.length, day.usedToday, s.ceiling ?? BOX_LIMIT, !day.gate.canThrow);
     if (left <= 0) throw new Error(day.gate.canThrow ? 'No pitches left on this card or today\'s ceiling.' : day.gate.reasons[0]);
     const seq = rows.reduce((m, r) => Math.max(m, r.seq), 0) + 1;
     if (seq > BOX_LIMIT) throw new Error('This card is full.');
@@ -360,11 +362,10 @@ export async function stopAndReport(db: LabDB, sessionId: string, kind: ConcernK
 export async function saveCheckIn(db: LabDB, c: Omit<CheckIn, 'id' | 'at'>): Promise<void> {
   await db.transaction('rw', [db.checkins, db.concerns], async () => {
     await db.checkins.add({ ...c, at: now() });
-    const base = { athleteId: c.athleteId, date: c.date, sessionId: null, note: c.note };
-    if (c.armFeel === 'pain' || c.lastResponse === 'pain') await addConcern(db, { ...base, kind: 'pain', blocking: true });
-    if (c.restriction === 'yes') await addConcern(db, { ...base, kind: 'restriction', blocking: true });
-    if (c.armFeel === 'sore') await addConcern(db, { ...base, kind: 'sore', blocking: false });
-    if (c.armFeel === 'tired') await addConcern(db, { ...base, kind: 'tired', blocking: false });
+    const where = c.areas?.length ? ` (${c.areas.join(', ')})` : '';
+    const base = { athleteId: c.athleteId, date: c.date, sessionId: null, note: `${c.note}${where}`.trim() };
+    if (c.flag === 'pain') await addConcern(db, { ...base, kind: 'pain', blocking: true });
+    if (c.flag === 'restriction') await addConcern(db, { ...base, kind: 'restriction', blocking: true });
   });
 }
 
@@ -453,7 +454,7 @@ export async function applyMerge(db: LabDB, sessionId: string, lines: MergeLine[
 // After the session
 
 export function similar(a: SessionSetup, b: SessionSetup): boolean {
-  return a.distance === b.distance && a.effort === b.effort && a.surface === b.surface && a.start === b.start;
+  return a.effort === b.effort && a.start === b.start;
 }
 
 /** One question to test next time. Never a prescription. */
@@ -465,7 +466,7 @@ export function nextQuestion(today: Summary, types: Array<[string, Summary]>, pr
     const sorted = [...scoredTypes].sort((a, b) => (b[1].targetRate ?? 0) - (a[1].targetRate ?? 0));
     const [hi, lo] = [sorted[0], sorted[sorted.length - 1]];
     if ((hi[1].targetRate ?? 0) - (lo[1].targetRate ?? 0) >= 0.2) {
-      return `Does the gap between ${hi[0]} (${hi[1].targets} of ${hi[1].scored} on target) and ${lo[0]} (${lo[1].targets} of ${lo[1].scored}) show up again at the same distance and effort?`;
+      return `Does the gap between ${hi[0]} (${hi[1].targets} of ${hi[1].scored} on target) and ${lo[0]} (${lo[1].targets} of ${lo[1].scored}) show up again at the same effort?`;
     }
   }
   if (previous && previous.scored >= 10) {

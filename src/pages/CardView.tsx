@@ -29,7 +29,7 @@ export function CardView({ id }: { id: string }) {
   if (data === undefined) return null;
   if (data === null) return <p>Card not found. <a href="#/practice">Back to Practice</a></p>;
   const { s, rows, athlete, day, others, previous } = data;
-  const ceiling = day.plan?.approvedAt ? day.plan.ceiling : null;
+  const ceiling = s.ceiling ?? null;
   const over = ceiling !== null && day.usedToday > ceiling;
   const today = summarize(rows);
   const question = nextQuestion(today, byType(rows), previous?.summary ?? null);
@@ -54,7 +54,7 @@ export function CardView({ id }: { id: string }) {
       </header>
 
       {s.stopped && <p className="alert">Stopped and reported during this session.</p>}
-      {over && <p className="alert soft">Recorded work today ({day.usedToday}) is above the approved ceiling of {ceiling}. The record stays as actual work, and any hold stays in place.</p>}
+      {over && <p className="alert soft">Recorded work today ({day.usedToday}) is above today's limit of {ceiling}. The record stays as actual work, and any hold stays in place.</p>}
       {s.status === 'open' && s.groupId && <button className="btn" onClick={() => navigate(`/practice/group/${s.groupId}`)}>Back to the live group</button>}
 
       <section className="panel">

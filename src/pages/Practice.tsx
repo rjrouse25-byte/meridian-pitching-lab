@@ -2,11 +2,13 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { db, displayName } from '../db';
 import { Photo, navigate } from '../components/common';
-import { CheckInForm, PlanForm, ScoringKey } from '../components/practice';
+import { CheckInForm, EFFORT, ScoringKey } from '../components/practice';
 import {
   CONCERN_LABEL,
   boiseDate,
   completeFollowUp,
+  getSettings,
+  saveSettings,
   loadDay,
   playerCode,
   prettyDate,
@@ -20,9 +22,7 @@ const STATUS: Record<string, [string, string]> = {
   ready: ['Ready', 'ok'],
   hold: ['Hold', 'bad'],
   'not-today': ['No throwing today', 'bad'],
-  'no-plan': ['No plan', 'warn'],
-  'needs-checkin': ['Check in', 'warn'],
-  review: ['Review', 'warn'],
+  'needs-checkin': ['Not checked in', 'warn'],
 };
 
 export function StatusPill({ day }: { day: AthleteDay }) {
@@ -30,10 +30,9 @@ export function StatusPill({ day }: { day: AthleteDay }) {
   return <span className={`pill ${cls}`}>{text}</span>;
 }
 
-export function ceilingText(day: AthleteDay): string {
-  const c = day.plan?.ceiling;
-  if (c === null || c === undefined || !day.plan?.approvedAt) return 'no ceiling';
-  return `${day.usedToday} of ${c} used today`;
+export function dayText(day: AthleteDay): string {
+  const arm = day.todayScale !== null ? `arm ${day.todayScale}${day.todayAreas.length ? ` (${day.todayAreas.join(', ')})` : ''}` : day.lastScale !== null ? `last arm ${day.lastScale}` : '';
+  return [arm, day.usedToday ? `${day.usedToday} pitches today` : ''].filter(Boolean).join(' · ');
 }
 
 export function Practice() {
@@ -49,9 +48,30 @@ export function Practice() {
   const concerns = useLiveQuery(() => db.concerns.toArray(), []);
   const [picked, setPicked] = useState<string[]>([]);
   const [radarLane, setRadarLane] = useState(1);
-  const [open, setOpen] = useState<{ id: string; what: 'checkin' | 'plan' } | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [settings, setSettingsState] = useState(getSettings);
+  const setSettings = (v: typeof settings) => { setSettingsState(v); saveSettings(v); };
   const [error, setError] = useState('');
   const [showKey, setShowKey] = useState(false);
+  const [linkMsg, setLinkMsg] = useState('');
+
+  async function shareHelperLink() {
+    const url = `${location.origin}${location.pathname}#/helper`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Bullpen helper', text: 'Chart bullpen pitches here. Use the player code I give you.', url });
+        return;
+      }
+    } catch {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setLinkMsg(`Copied: ${url}`);
+    } catch {
+      setLinkMsg(url);
+    }
+  }
 
   if (!athletes || !days || !sessions || !recent || !concerns) return null;
   const byId = new Map(athletes.map((a) => [a.id, a]));
@@ -70,7 +90,7 @@ export function Practice() {
 
   async function start() {
     try {
-      const groupId = await startGroup(db, picked, Math.min(radarLane, picked.length));
+      const groupId = await startGroup(db, picked, Math.min(radarLane, picked.length), today, settings);
       setPicked([]);
       navigate(`/practice/group/${groupId}`);
     } catch (e) {
@@ -93,6 +113,23 @@ export function Practice() {
 
       {showKey && <section className="panel"><ScoringKey /></section>}
 
+      <section className="panel">
+        <h2>This practice, for everyone</h2>
+        <div className="practice-set">
+          <label>
+            Pitches each
+            <input inputMode="numeric" pattern="[0-9]*" value={settings.ceiling} onChange={(e) => setSettings({ ...settings, ceiling: Math.min(20, Math.max(0, Math.floor(Number(e.target.value.replace(/[^0-9]/g, '')) || 0))) })} />
+          </label>
+          <div className="choice-group" role="group" aria-label="Effort">
+            <div className="label">Effort</div>
+            <div className="chips">
+              {EFFORT.map((e) => <button key={e} className={`chip ${settings.effort === e ? 'on' : ''}`} aria-pressed={settings.effort === e} onClick={() => setSettings({ ...settings, effort: settings.effort === e ? '' : e })}>{e}</button>)}
+            </div>
+          </div>
+        </div>
+        <p className="hint">Applies to each new card. Cards already started keep their number.</p>
+      </section>
+
       {openGroups.map((g) => (
         <button key={g} className="panel resume" onClick={() => navigate(`/practice/group/${g}`)}>
           <strong>Resume group</strong>
@@ -114,7 +151,7 @@ export function Practice() {
           <p className="hint">Add players on the Roster first.</p>
         ) : (
           <>
-            <p className="hint">Tap up to three pitchers. Check in each one privately and make sure he has an approved plan.</p>
+            <p className="hint">Tap up to three pitchers. Each one needs a quick arm check-in before he throws.</p>
             <ul className="plist">
               {sorted.map((a) => {
                 const day = days.get(a.id);
@@ -127,18 +164,16 @@ export function Practice() {
                         <Photo athlete={a} size={44} />
                         <span className="pname">
                           <strong>{displayName(a)}</strong>
-                          <span className="hint">{playerCode(a.id)} · {ceilingText(day)}</span>
+                          <span className="hint">{[playerCode(a.id), dayText(day)].filter(Boolean).join(' · ')}</span>
                         </span>
                         {lane ? <span className="lane-badge">Lane {lane}</span> : <StatusPill day={day} />}
                       </button>
                       <div className="prow-actions">
-                        <button className="btn small" onClick={() => setOpen(open?.id === a.id && open.what === 'checkin' ? null : { id: a.id, what: 'checkin' })}>Check in</button>
-                        <button className="btn small ghost" onClick={() => setOpen(open?.id === a.id && open.what === 'plan' ? null : { id: a.id, what: 'plan' })}>Plan</button>
+                        <button className="btn small" onClick={() => setOpen(open === a.id ? null : a.id)}>Arm check-in</button>
                       </div>
                     </div>
-                    {open?.id === a.id && open.what === 'checkin' && <CheckInForm athleteId={a.id} date={today} onDone={() => setOpen(null)} />}
-                    {open?.id === a.id && open.what === 'plan' && <PlanForm athleteId={a.id} plan={day.plan} onDone={() => setOpen(null)} />}
-                    {open?.id === a.id && day.gate.reasons.length > 0 && <ul className="reasons">{day.gate.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
+                    {open === a.id && <CheckInForm athleteId={a.id} date={today} lastScale={day.lastScale} onDone={() => setOpen(null)} />}
+                    {open === a.id && day.gate.status === 'hold' && <ul className="reasons">{day.gate.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
                   </li>
                 );
               })}
@@ -174,6 +209,16 @@ export function Practice() {
           <button className="btn" onClick={() => navigate('/practice/print')}>Print three cards</button>
           <button className="btn" onClick={() => navigate('/practice/paper')}>Enter a paper card</button>
         </div>
+      </section>
+
+      <section className="panel">
+        <h2>Helpers</h2>
+        <p className="hint">Another coach can chart a pitcher on their own phone. Text them the helper link and the pitcher's code (shown under his name above). They send the card back as a text; paste it here.</p>
+        <div className="row">
+          <button className="btn primary" onClick={() => navigate('/practice/import')}>Add a helper's card</button>
+          <button className="btn" onClick={shareHelperLink}>Send the helper link</button>
+        </div>
+        {linkMsg && <p className="hint">{linkMsg}</p>}
       </section>
 
       {recent.length > 0 && (

@@ -167,29 +167,25 @@ describe('backup', () => {
 });
 
 describe('practice bullpen', () => {
-  it('runs a two-lane group: plan, check-in, charting, lane switch, undo and finish', async () => {
+  it('runs a two-lane group: practice limit, check-in, charting, lane switch, undo and finish', async () => {
     await seedFictional(db);
     render(<App />);
     await go('/practice');
     const user = userEvent.setup();
     const rowFor = async (name: string) => (await screen.findByRole('button', { name: new RegExp(`Add ${name}`) })).closest('li') as HTMLElement;
 
+    // One setting for everyone: 12 pitches each.
+    const each = await screen.findByLabelText('Pitches each');
+    await user.clear(each);
+    await user.type(each, '12');
     for (const name of ['Mason Brooks', 'Jack Thornton']) {
       const li = await rowFor(name);
-      await user.click(within(li).getByRole('button', { name: 'Plan' }));
-      await user.type(within(li).getByLabelText('Approved pitch ceiling for a day'), '12');
-      await user.click(within(li).getByRole('button', { name: 'Fastball' }));
-      await user.click(within(li).getByRole('button', { name: 'Approve plan' }));
-      await user.click(within(li).getByRole('button', { name: 'Check in' }));
-      await user.click(within(li).getByRole('button', { name: 'Good' }));
-      await user.click(within(li).getByRole('button', { name: 'No restriction' }));
-      await user.click(within(li).getByRole('button', { name: 'Felt normal' }));
-      await user.click(within(li).getByRole('button', { name: 'Nothing else' }));
-      await user.type(within(li).getByLabelText('Pitches already thrown today somewhere else'), '0');
-      await user.click(within(li).getByRole('button', { name: 'Rested per plan' }));
-      await user.click(within(li).getByLabelText("Reviewed today's approved plan with him"));
-      await user.click(within(li).getByRole('button', { name: 'Save check-in' }));
+      await user.click(within(li).getByRole('button', { name: 'Arm check-in' }));
+      await user.click(within(li).getByRole('button', { name: '3' }));
+      await user.click(within(li).getByRole('button', { name: 'Elbow' }));
+      await user.click(within(li).getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(within(li).getByText('Ready')).toBeTruthy());
+      expect(within(li).getByText(/arm 3 \(Elbow\)/)).toBeTruthy();
     }
     await user.click(screen.getByRole('button', { name: /Add Mason Brooks/ }));
     await user.click(screen.getByRole('button', { name: /Add Jack Thornton/ }));
