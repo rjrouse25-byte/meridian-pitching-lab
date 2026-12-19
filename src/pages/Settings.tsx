@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { db } from '../db';
 import { clearAll, exportAll, importAll } from '../lib/backup';
 import { removeFictional, seedFictional } from '../lib/seed';
+import { PLAN_STATUS } from '../plan/plans';
 
 export function Settings() {
   const count = useLiveQuery(() => db.athletes.count(), []);
@@ -39,6 +40,21 @@ export function Settings() {
     }
   }
 
+  async function sharePlan() {
+    const url = new URL('./plan.html', window.location.href).href;
+    const canShare = typeof navigator.share === 'function';
+    try {
+      if (canShare) await navigator.share({ title: 'Today\u2019s arm plan', url });
+      else {
+        await navigator.clipboard.writeText(url);
+        setMessage('Plan page link copied.');
+      }
+    } catch {
+      // Closing the share sheet is not an error. If copying failed, show the link to copy by hand.
+      if (!canShare) setMessage(`Plan page link: ${url}`);
+    }
+  }
+
   const lastBackup = localStorage.getItem('lastBackup');
 
   return (
@@ -55,6 +71,15 @@ export function Settings() {
         {persisted === false && navigator.storage?.persist && (
           <button className="btn" onClick={async () => setPersisted(await navigator.storage.persist())}>Ask to keep data</button>
         )}
+      </section>
+
+      <section className="panel">
+        <h2>Player arm plan</h2>
+        <p className="hint">A page any player can open: he taps how his arm feels and what kind of day it is, and gets that day&rsquo;s arm care. No login, and it saves nothing.{PLAN_STATUS === 'draft' && ' It is still a draft until the athletic trainer and strength coach approve it, so don\u2019t send it to players yet.'}</p>
+        <div className="row">
+          <a className="btn" href="./plan.html" target="_blank" rel="noopener">Open the plan page</a>
+          <button className="btn" onClick={sharePlan}>{typeof navigator.share === 'function' ? 'Share link' : 'Copy link'}</button>
+        </div>
       </section>
 
       <section className="panel">
