@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { db } from './db';
-import { pullHelperCards, teamKey } from './lib/sync';
+import { pullHelperCards, pushRoster, teamKey } from './lib/sync';
 import { useHashRoute } from './components/common';
 import { Messages } from './pages/Messages';
 import { AthleteForm } from './pages/AthleteForm';
@@ -101,7 +101,9 @@ function HelperSync() {
     const go = () => {
       if (busy || document.visibilityState === 'hidden' || !navigator.onLine) return;
       busy = true;
-      void pullHelperCards(db).catch(() => undefined).finally(() => { busy = false; });
+      void pushRoster(db).catch(() => undefined)
+        .then(() => pullHelperCards(db)).catch(() => undefined)
+        .finally(() => { busy = false; });
     };
     go();
     const t = setInterval(go, 8000);

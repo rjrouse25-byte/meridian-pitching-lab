@@ -94,3 +94,30 @@ describe('helper sync', () => {
     expect(await db.concerns.count()).toBe(1);
   });
 });
+
+describe('helper name list', () => {
+  it('updates on the helper phone when the coach adds a player', async () => {
+    // Extend the fake server with the roster functions.
+    let roster: unknown = [];
+    const base = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init: { body: string }) => {
+      const fn = url.split('/rpc/')[1];
+      const b = JSON.parse(init.body);
+      if (fn === 'push_roster') { roster = b.roster; return { ok: true, status: 204, text: async () => '' }; }
+      if (fn === 'pull_roster') return { ok: true, status: 200, text: async () => JSON.stringify(roster) };
+      return base(url, init);
+    });
+    const { pushRoster, pullRoster, helperRoster } = await import('../src/lib/sync');
+    localStorage.setItem('sync.teamKey', KEY);
+    localStorage.setItem('helper.team', KEY);
+    expect(await pushRoster(db)).toBe(true);
+    expect(await pushRoster(db)).toBe(false); // unchanged, not sent again
+    await pullRoster();
+    expect(helperRoster().length).toBe(12);
+    await db.athletes.add({ ...(await db.athletes.get(A))!, id: 'new-player', firstName: 'Riley', lastName: 'Stone', fictional: true });
+    expect(await pushRoster(db)).toBe(true);
+    await pullRoster();
+    expect(helperRoster()).toContainEqual([expect.stringMatching(/^P-/), 'Riley S.']);
+    expect(JSON.stringify(roster)).not.toContain('Stone');
+  });
+});

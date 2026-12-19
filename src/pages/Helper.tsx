@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { CallButtons, EFFORT, PitchGrid, RUBBER, START, ScoringKey } from '../components/practice';
 import { BOX_LIMIT, CALL_LABEL, PITCH_TYPES, boiseDate, validMph } from '../lib/bullpen';
 import { encodeCard, loadCards, saveCards, type HelperCard } from '../lib/helper';
-import { helperRoster, helperTeam, pushPending, readHelperLink } from '../lib/sync';
+import { helperRoster, helperTeam, pullRoster, pushPending, readHelperLink } from '../lib/sync';
 import { newId } from '../db';
 import type { Call, PitchRecord } from '../types';
 
@@ -14,11 +14,15 @@ export function Helper({ query = '' }: { query?: string }) {
   });
   const [cards, setCardsState] = useState<HelperCard[]>(loadCards);
   const [online, setOnline] = useState(() => navigator.onLine);
+  const [rosterTick, setRosterTick] = useState(0);
 
   // Send changed cards now, every few seconds, and whenever the signal comes back.
   useEffect(() => {
     if (!linked) return;
-    const go = () => void pushPending().then(() => setCardsState(loadCards()));
+    const go = () => {
+      void pushPending().then(() => setCardsState(loadCards()));
+      void pullRoster().then((changed) => changed && setRosterTick((n) => n + 1)).catch(() => undefined);
+    };
     const on = () => { setOnline(navigator.onLine); go(); };
     go();
     const t = setInterval(go, 8000);
@@ -70,6 +74,7 @@ export function Helper({ query = '' }: { query?: string }) {
 
       {(adding || open.length === 0) && (
         <NewCard
+          key={rosterTick}
           onStart={(c) => { setCards([...loadCards(), touch(c)]); setActive(c.id); setAdding(false); }}
           onCancel={open.length ? () => setAdding(false) : undefined}
           last={cards[cards.length - 1]}
@@ -101,6 +106,7 @@ function isDone(c: HelperCard): boolean {
 function NewCard({ onStart, onCancel, last }: { onStart: (c: HelperCard) => void; onCancel?: () => void; last?: HelperCard }) {
   const [code, setCode] = useState('');
   const roster = helperRoster();
+  const [typing, setTyping] = useState(false);
   const [effort, setEffort] = useState(last?.effort ?? '');
   const [start, setStart] = useState(last?.start ?? '');
   const [rubber, setRubber] = useState('');
@@ -119,11 +125,12 @@ function NewCard({ onStart, onCancel, last }: { onStart: (c: HelperCard) => void
           </div>
         </>
       )}
-      <label>
-        {roster.length ? 'Or type his code' : 'Player code from the head coach'}
+      {(!roster.length || typing) && <label>
+        {roster.length ? 'His code' : 'Player code from the head coach'}
         <input value={code} onChange={(e) => setCode(e.target.value)} autoCapitalize="characters" autoComplete="off" aria-describedby="code-hint" />
-      </label>
-      <p className="hint" id="code-hint">{ok ? `Code ${full}` : 'Three letters or numbers after P-'}</p>
+      </label>}
+      {(!roster.length || typing) && <p className="hint" id="code-hint">{ok ? `Code ${full}` : 'Three letters or numbers after P-'}</p>}
+      {roster.length > 0 && !typing && <button className="linklike" onClick={() => setTyping(true)}>Not on the list? Type his code</button>}
       <div className="label">Effort</div>
       <div className="chips">{EFFORT.map((e) => <button key={e} className={`chip ${effort === e ? 'on' : ''}`} onClick={() => setEffort(effort === e ? '' : e)}>{e}</button>)}</div>
       <div className="label">Start</div>

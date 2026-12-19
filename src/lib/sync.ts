@@ -54,12 +54,29 @@ export function shortName(a: Pick<Athlete, 'firstName' | 'preferredName' | 'last
   return initial ? `${first} ${initial}.` : first;
 }
 
-export function helperLink(base: string, key: string, athletes: Athlete[]): string {
-  const roster = athletes
+export function shortRoster(athletes: Athlete[]): Array<[string, string]> {
+  return athletes
     .filter((a) => !a.archived)
-    .sort((x, y) => x.firstName.localeCompare(y.firstName))
+    .sort((x, y) => (x.preferredName || x.firstName).localeCompare(y.preferredName || y.firstName))
     .map((a) => [playerCode(a.id), shortName(a)]);
-  return `${base}#/helper?t=${key}&r=${b64url(JSON.stringify(roster))}`;
+}
+
+export function helperLink(base: string, key: string, athletes: Athlete[]): string {
+  return `${base}#/helper?t=${key}&r=${b64url(JSON.stringify(shortRoster(athletes)))}`;
+}
+
+const ROSTER_SENT = 'sync.rosterSent';
+
+/** Keeps the helpers' name list current: first name and last initial with each code. Sends only when it changes. */
+export async function pushRoster(db: LabDB): Promise<boolean> {
+  const key = teamKey();
+  if (!key) return false;
+  const roster = shortRoster(await db.athletes.toArray());
+  const json = JSON.stringify(roster);
+  if (localStorage.getItem(ROSTER_SENT) === json) return false;
+  await rpc('push_roster', { team_key: key, roster });
+  localStorage.setItem(ROSTER_SENT, json);
+  return true;
 }
 
 export interface PullResult {
@@ -133,6 +150,18 @@ export function helperRoster(): Array<[string, string]> {
   } catch {
     return [];
   }
+}
+
+/** On a helper's phone: fetches the current name list from the head coach. */
+export async function pullRoster(): Promise<boolean> {
+  const key = helperTeam();
+  if (!key) return false;
+  const r = await rpc<unknown>('pull_roster', { team_key: key });
+  if (!Array.isArray(r)) return false;
+  const clean = r.filter((x) => Array.isArray(x) && typeof x[1] === 'string' && /^P-[0-9A-Z]{3}$/.test(x[0]));
+  if (!clean.length) return false;
+  localStorage.setItem(HR, JSON.stringify(clean));
+  return true;
 }
 
 let pushing = false;
