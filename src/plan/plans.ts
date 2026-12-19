@@ -54,7 +54,7 @@ export interface Plan {
   stop?: boolean;
 }
 
-const tellCoach = 'Tell your coach how your arm feels at the start of practice. This page doesn\u2019t send your answer to anyone.';
+const tellCoach = 'Tell your coach how your arm feels at the start of practice.';
 const soreTwice = 'If you were sore last session too, see the athletic trainer before you throw again.';
 
 export const PAIN_PLAN: Plan = {

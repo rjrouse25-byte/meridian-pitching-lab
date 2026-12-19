@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useHashRoute } from './components/common';
+import { Arm } from './pages/Arm';
 import { AthleteForm } from './pages/AthleteForm';
 import { Intake } from './pages/Intake';
 import { CardView } from './pages/CardView';
@@ -14,6 +15,7 @@ import { Trainer } from './pages/Trainer';
 const TABS: Array<[string, string]> = [
   ['/roster', 'Roster'],
   ['/practice', 'Practice'],
+  ['/arm', 'Arm'],
   ['/train', 'Names'],
   ['/intake', 'History'],
   ['/settings', 'Settings'],
@@ -33,6 +35,7 @@ export function App() {
   else if (path === '/practice/print') page = <PrintCards groupId={param('group')} />;
   else if (path.startsWith('/practice')) page = <Practice />;
   else if (athleteMatch) page = <AthleteForm key={athleteMatch[1]} id={decodeURIComponent(athleteMatch[1])} />;
+  else if (route.startsWith('/arm')) page = <Arm />;
   else if (route.startsWith('/train')) page = <Trainer />;
   else if (route.startsWith('/intake')) page = <Intake />;
   else if (route.startsWith('/settings')) page = <Settings />;

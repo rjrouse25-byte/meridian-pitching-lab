@@ -20,6 +20,8 @@ export interface Athlete {
   // Private memory aids. Never shown to athletes.
   faceCue: string;
   mnemonic: string;
+  /** Date (YYYY-MM-DD) the coach recorded permission for arm and health tracking. Missing or '' means locked. */
+  armPermission?: string;
   fictional: boolean;
   archived: boolean;
   createdAt: string;
