@@ -22,7 +22,7 @@ import {
 import type { Athlete, Call, ConcernKind, PitchRecord, PitchSession } from '../types';
 import { StatusPill } from './Practice';
 
-interface Lane {
+export interface Lane {
   session: PitchSession;
   athlete: Athlete | undefined;
   rows: PitchRecord[];
@@ -34,6 +34,11 @@ export function progress(l: Lane): string {
   const used = l.rows.length;
   const ceiling = l.session.ceiling ?? BOX_LIMIT;
   return `${used} / ${used + remaining(used, l.day.usedToday, ceiling, false)}`;
+}
+
+function dayLine(l: Lane): string {
+  const others = l.day.usedToday - l.rows.length;
+  return others > 0 ? `${others} more today on other cards · ` : '';
 }
 
 const laneKey = (g: string) => `practice.lane.${g}`;
@@ -85,7 +90,7 @@ export function Lanes({ groupId }: { groupId: string }) {
   );
 }
 
-function LaneView({ lane }: { lane: Lane }) {
+export function LaneView({ lane }: { lane: Lane }) {
   const { session: s, athlete: a, rows, day } = lane;
   const choices: string[] = a?.pitches?.length ? a.pitches : PITCH_TYPES;
   const nextSeq = rows.reduce((m, r) => Math.max(m, r.seq), 0) + 1;
@@ -157,7 +162,7 @@ function LaneView({ lane }: { lane: Lane }) {
         <Photo athlete={a} size={56} />
         <div className="grow">
           <h1 className="lane-name">{displayName(a)}</h1>
-          <p className="hint">Lane {s.lane}{s.radar ? ' · radar' : ''} · {playerCode(a.id)} · <button className="linklike" onClick={() => setPanel(panel === 'setup' ? '' : 'setup')}>{setupLine(s.setup)}</button></p>
+          <p className="hint">{s.lane ? `Lane ${s.lane}${s.radar ? ' · radar' : ''} · ` : ''}{dayLine(lane)}<button className="linklike" onClick={() => setPanel(panel === 'setup' ? '' : 'setup')}>{setupLine(s.setup)}</button></p>
         </div>
         {!s.stopped && <button className="btn danger small" onClick={() => setPanel(panel === 'stop' ? '' : 'stop')}>Stop &amp; report</button>}
       </div>
@@ -182,6 +187,9 @@ function LaneView({ lane }: { lane: Lane }) {
             {day.gate.status === 'needs-checkin' && <button className="btn primary" onClick={() => setPanel('checkin')}>Arm check-in</button>}
           </div>
         </div>
+      )}
+      {s.status === 'open' && day.gate.status === 'needs-checkin' && panel !== 'checkin' && (
+        <p className="hint">No arm check-in today. <button className="linklike" onClick={() => setPanel('checkin')}>Add one</button></p>
       )}
       {panel === 'checkin' && <CheckInForm athleteId={a.id} date={s.date} lastScale={day.lastScale} onDone={() => setPanel('')} />}
 

@@ -14,7 +14,6 @@ import {
   playerCode,
   prettyDate,
   resolveConcern,
-  startGroup,
   type AthleteDay,
 } from '../lib/bullpen';
 import type { Athlete, Concern } from '../types';
@@ -23,7 +22,7 @@ const STATUS: Record<string, [string, string]> = {
   ready: ['Ready', 'ok'],
   hold: ['Hold', 'bad'],
   'not-today': ['No throwing today', 'bad'],
-  'needs-checkin': ['Not checked in', 'warn'],
+  'needs-checkin': ['No check-in', 'warn'],
 };
 
 export function StatusPill({ day }: { day: AthleteDay }) {
@@ -47,8 +46,6 @@ export function Practice() {
   const sessions = useLiveQuery(() => db.sessions.where('date').equals(today).toArray(), [today]);
   const recent = useLiveQuery(() => db.sessions.orderBy('date').reverse().filter((s) => s.date !== today).limit(12).toArray(), [today]);
   const concerns = useLiveQuery(() => db.concerns.toArray(), []);
-  const [picked, setPicked] = useState<string[]>([]);
-  const [radarLane, setRadarLane] = useState(1);
   const [open, setOpen] = useState<string | null>(null);
   const [settings, setSettingsState] = useState(getSettings);
   const setSettings = (v: typeof settings) => { setSettingsState(v); saveSettings(v); };
@@ -90,23 +87,6 @@ export function Practice() {
   const holds = concerns.filter((c) => c.blocking && !c.resolvedAt);
   const followUps = concerns.filter((c) => !c.followUpDoneAt && c.followUpDate <= today);
 
-  function toggle(id: string) {
-    setError('');
-    if (picked.includes(id)) setPicked(picked.filter((x) => x !== id));
-    else if (picked.length >= 3) setError('A group has at most three pitchers.');
-    else setPicked([...picked, id]);
-  }
-
-  async function start() {
-    try {
-      const groupId = await startGroup(db, picked, Math.min(radarLane, picked.length), today, settings);
-      setPicked([]);
-      navigate(`/practice/group/${groupId}`);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
-
   return (
     <div className="practice">
       <header className="page-head">
@@ -119,6 +99,8 @@ export function Practice() {
           <button className="btn" onClick={() => setShowKey(!showKey)} aria-expanded={showKey}>Scoring key</button>
         </div>
       </header>
+
+      <button className="btn primary big chart-cta" onClick={() => navigate('/chart')}>Chart pitchers</button>
 
       {showKey && <section className="panel"><ScoringKey /></section>}
 
@@ -155,27 +137,26 @@ export function Practice() {
       )}
 
       <section className="panel">
-        <h2>Next group</h2>
+        <h2>Arm check-ins</h2>
         {athletes.length === 0 ? (
           <p className="hint">Add players on the Roster first.</p>
         ) : (
           <>
-            <p className="hint">Tap up to three pitchers. Each one needs a quick arm check-in before he throws.</p>
+            <p className="hint">Optional before he throws. Pain or a restriction stops throwing for today. Tap a name to chart him.</p>
             <ul className="plist">
               {sorted.map((a) => {
                 const day = days.get(a.id);
                 if (!day) return null;
-                const lane = picked.indexOf(a.id) + 1;
                 return (
-                  <li key={a.id} className={lane ? 'on' : ''}>
+                  <li key={a.id}>
                     <div className="prow">
-                      <button className="pick" onClick={() => toggle(a.id)} aria-pressed={!!lane} aria-label={`${lane ? 'Remove' : 'Add'} ${displayName(a)}`}>
+                      <button className="pick" onClick={() => navigate(`/chart?p=${encodeURIComponent(a.id)}`)} aria-label={`Chart ${displayName(a)}`}>
                         <Photo athlete={a} size={44} />
                         <span className="pname">
                           <strong>{displayName(a)}</strong>
-                          <span className="hint">{[playerCode(a.id), dayText(day)].filter(Boolean).join(' · ')}</span>
+                          <span className="hint">{dayText(day)}</span>
                         </span>
-                        {lane ? <span className="lane-badge">Lane {lane}</span> : <StatusPill day={day} />}
+                        <StatusPill day={day} />
                       </button>
                       <div className="prow-actions">
                         <button className="btn small" onClick={() => setOpen(open === a.id ? null : a.id)}>Arm check-in</button>
@@ -191,17 +172,6 @@ export function Practice() {
         )}
       </section>
 
-      {picked.length > 0 && (
-        <div className="sticky-actions start-bar">
-          <div className="row">
-            <span className="hint">Radar lane</span>
-            {picked.map((_, i) => (
-              <button key={i} className={`chip ${radarLane === i + 1 ? 'on' : ''}`} onClick={() => setRadarLane(i + 1)}>Lane {i + 1}</button>
-            ))}
-          </div>
-          <button className="btn primary big" onClick={start}>Start group of {picked.length}</button>
-        </div>
-      )}
       {error && <p className="error" role="alert">{error}</p>}
 
       {finished.length > 0 && (

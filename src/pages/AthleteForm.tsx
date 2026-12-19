@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { db, displayName, newId } from '../db';
 import { navigate, useObjectUrl } from '../components/common';
 import { PhotoPicker } from '../components/PhotoPicker';
+import { BullpenHistory } from '../components/BullpenHistory';
 import { findDuplicate } from '../lib/names';
 import { buildAids } from '../lib/mnemonics';
 import { GRADES, gradeFromGradYear, gradYearFromGrade } from '../lib/grade';
@@ -73,6 +74,7 @@ export function AthleteForm({ id }: { id: string }) {
         <h1>{isNew ? 'New player' : displayName(a)}</h1>
       </header>
       {a.fictional && <p className="tag">Fictional practice player</p>}
+      {!isNew && <BullpenHistory athleteId={id} />}
 
       <section className="panel">
         <h2>Photo</h2>
