@@ -1,5 +1,5 @@
 // Helper charting: another coach charts on their own phone with no roster and no health data,
-// then sends the card to the head coach's phone as plain text. Player codes only, never names.
+// then sends the card to the pitching coach's phone as plain text. Player codes only, never names.
 import type { LabDB } from '../db';
 import type { Call, PitchRecord, PitchSession } from '../types';
 import { BLANK_SETUP, BOX_LIMIT, CALLS, PITCH_TYPES, addConcern, emptyPlan, getSettings, playerCode, validMph } from './bullpen';

@@ -114,6 +114,7 @@ describe('helper name list', () => {
     expect(await pushRoster(db)).toBe(false); // unchanged, not sent again
     await pullRoster();
     expect(helperRoster().length).toBe(12);
+    expect(await pullRoster()).toBe(false); // same list: the helper screen must not reset
     await db.athletes.add({ ...(await db.athletes.get(A))!, id: 'new-player', firstName: 'Riley', lastName: 'Stone', fictional: true });
     expect(await pushRoster(db)).toBe(true);
     await pullRoster();

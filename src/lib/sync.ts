@@ -152,7 +152,7 @@ export function helperRoster(): Array<[string, string]> {
   }
 }
 
-/** On a helper's phone: fetches the current name list from the head coach. */
+/** On a helper's phone: fetches the current name list from the pitching coach. */
 export async function pullRoster(): Promise<boolean> {
   const key = helperTeam();
   if (!key) return false;
@@ -160,7 +160,9 @@ export async function pullRoster(): Promise<boolean> {
   if (!Array.isArray(r)) return false;
   const clean = r.filter((x) => Array.isArray(x) && typeof x[1] === 'string' && /^P-[0-9A-Z]{3}$/.test(x[0]));
   if (!clean.length) return false;
-  localStorage.setItem(HR, JSON.stringify(clean));
+  const next = JSON.stringify(clean);
+  if (next === localStorage.getItem(HR)) return false;
+  localStorage.setItem(HR, next);
   return true;
 }
 
