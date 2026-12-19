@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const BUILD = new Date().toISOString().slice(0, 16).replace('T', ' ');
 
@@ -11,7 +12,7 @@ function serviceWorker(): Plugin {
     name: 'pitching-lab-sw',
     apply: 'build',
     generateBundle(_, bundle) {
-      const files = ['./', './index.html', ...readdirSync('public').map((f) => `./${f}`), ...Object.keys(bundle).filter((f) => f !== 'index.html').map((f) => `./${f}`)];
+      const files = ['./', './index.html', './plan.html', ...readdirSync('public').map((f) => `./${f}`), ...Object.keys(bundle).filter((f) => f !== 'index.html' && f !== 'plan.html').map((f) => `./${f}`)];
       const source = `// Generated at build time. Version ${BUILD}.
 const CACHE = ${JSON.stringify('pitching-lab-' + BUILD)};
 const FILES = ${JSON.stringify([...new Set(files)])};
@@ -27,6 +28,9 @@ self.addEventListener('fetch', (e) => {
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     if (req.mode === 'navigate') {
+      // The player plan page is its own document; every other navigation opens the coach app.
+      const own = new URL(req.url).pathname.endsWith('/plan.html') ? await cache.match('./plan.html', { ignoreVary: true }) : null;
+      if (own) return own;
       const page = await cache.match('./index.html', { ignoreVary: true });
       if (page) return page;
     }
@@ -45,6 +49,8 @@ export default defineConfig({
   base: './',
   define: { __BUILD__: JSON.stringify(BUILD) },
   plugins: [react(), serviceWorker()],
+  // Two pages: the coach app (index.html) and the no-login player arm plan (plan.html).
+  build: { rollupOptions: { input: { main: resolve(import.meta.dirname, 'index.html'), plan: resolve(import.meta.dirname, 'plan.html') } } },
   test: {
     environment: 'jsdom',
     setupFiles: ['./tests/setup.ts'],

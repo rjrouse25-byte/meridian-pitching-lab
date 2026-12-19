@@ -20,6 +20,8 @@ export interface Athlete {
   // Private memory aids. Never shown to athletes.
   faceCue: string;
   mnemonic: string;
+  /** The coach's one or two current priorities for him, used in his messages. */
+  focus?: string[];
   fictional: boolean;
   archived: boolean;
   createdAt: string;
