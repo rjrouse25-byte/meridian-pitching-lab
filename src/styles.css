@@ -301,3 +301,25 @@ a.btn { text-decoration: none; }
 .stats .tile .check, .check { color: var(--warn); font-weight: 600; }
 .plist > li.group-start { border-top: 2px solid var(--line); margin-top: 6px; }
 .place-badge { position: absolute; top: 8px; left: 8px; background: var(--navy); color: var(--maize); font-weight: 800; font-size: 13px; min-width: 24px; height: 24px; border-radius: 12px; display: flex; align-items: center; justify-content: center; padding: 0 6px; }
+
+/* Depth chart */
+.draft-note { background: var(--private); border: 1px solid var(--maize); border-radius: 12px; padding: 10px 12px; margin: 0 0 8px; font-size: 14px; }
+.depth-team h2 { color: var(--fg); font-size: 17px; }
+.depth-role { margin-top: 8px; }
+.depth-role + .depth-role { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 12px; }
+.depth-role-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.depth-role-head h3 { margin: 0; font-size: 15px; }
+.stepper { display: flex; align-items: center; gap: 8px; }
+.stepper strong { min-width: 22px; text-align: center; font-size: 17px; font-variant-numeric: tabular-nums; }
+.stepper .btn { min-width: 40px; font-size: 18px; }
+.depth-spot { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.depth-spot:first-of-type { border-top: 0; }
+.depth-tag { font-weight: 800; font-size: 13px; color: var(--muted); width: 34px; flex: none; font-variant-numeric: tabular-nums; }
+.depth-who { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; font: inherit; color: var(--fg); background: none; border: 0; padding: 4px 0; text-align: left; cursor: pointer; }
+.depth-spot.open .depth-who { border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; color: var(--accent); }
+.depth-text { display: flex; flex-direction: column; min-width: 0; }
+.depth-text .hint { font-size: 13px; }
+.depth-moves { display: flex; flex: none; }
+.depth-moves .btn { min-width: 38px; padding: 7px 8px; }
+.row-pick { width: 100%; border-top: 1px solid var(--line); padding: 8px 0; }
+.depth-note { color: var(--gold); font-weight: 600; }

@@ -1,9 +1,10 @@
 import type { LabDB } from '../db';
 import type { Athlete } from '../types';
+import { withoutMissing } from './depth';
 
 const FORMAT = 'meridian-pitching-lab-backup';
-// Version 2 adds practice records. Version 1 backups still restore; their practice tables start empty.
-const VERSION = 2;
+// Version 2 adds practice records, version 3 the depth chart. Older backups still restore; newer tables start empty.
+const VERSION = 3;
 
 async function blobToDataUrl(b: Blob | null): Promise<string | null> {
   if (!b) return null;
@@ -48,6 +49,7 @@ export async function exportAll(db: LabDB): Promise<string> {
     sessions: await db.sessions.toArray(),
     pitches: await db.pitches.toArray(),
     otherThrows: await db.otherThrows.toArray(),
+    depth: await db.depth.toArray(),
   };
   return JSON.stringify(data);
 }
@@ -77,13 +79,14 @@ export async function importAll(db: LabDB, json: string): Promise<{ athletes: nu
     await db.sessions.bulkAdd(data.sessions ?? []);
     await db.pitches.bulkAdd(data.pitches ?? []);
     await db.otherThrows.bulkAdd(data.otherThrows ?? []);
+    await db.depth.bulkAdd(data.depth ?? []);
   });
   return { athletes: athletes.length };
 }
 
 function tables(db: LabDB) {
   return [db.athletes, db.memory, db.reviews, db.confusions, db.retention, db.intakes, db.health,
-    db.plans, db.checkins, db.concerns, db.sessions, db.pitches, db.otherThrows];
+    db.plans, db.checkins, db.concerns, db.sessions, db.pitches, db.otherThrows, db.depth];
 }
 
 export async function clearAll(db: LabDB): Promise<void> {
@@ -106,5 +109,7 @@ export async function deleteAthlete(db: LabDB, id: string): Promise<void> {
     await db.confusions.where('b').equals(id).delete();
     await db.intakes.where('athleteId').equals(id).delete();
     await db.health.where('athleteId').equals(id).delete();
+    const chart = await db.depth.get('main');
+    if (chart) await db.depth.put(withoutMissing(chart, new Set((await db.athletes.toArray()).map((a) => a.id))));
   });
 }
