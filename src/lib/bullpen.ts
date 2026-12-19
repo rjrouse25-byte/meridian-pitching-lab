@@ -16,7 +16,8 @@ import type {
 
 export const BOX_LIMIT = 20;
 export const CALLS: Call[] = ['T', 'Z', 'O', '?'];
-export const CALL_LABEL: Record<Call, string> = { T: 'Target', Z: 'Zone only', O: 'Outside', '?': 'Unscored' };
+// Spoken calls agreed with the staff. Letters stay T, Z, O, ?.
+export const CALL_LABEL: Record<Call, string> = { T: 'Target', Z: 'Zone', O: 'Out', '?': 'No call' };
 export const PITCH_TYPES = ['Fastball', 'Changeup', 'Curveball', 'Slider', 'Cutter', 'Sinker', 'Splitter', 'Other'];
 export const SHORT: Record<string, string> = {
   Fastball: 'FB', Changeup: 'CH', Curveball: 'CB', Slider: 'SL', Cutter: 'CT', Sinker: 'SI', Splitter: 'SP', Other: 'OT', '': '?',

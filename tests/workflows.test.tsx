@@ -201,14 +201,14 @@ describe('practice bullpen', () => {
     await user.click(screen.getByRole('button', { name: 'T Target' }));
     expect((await screen.findByRole('status')).textContent).toContain('Saved #1');
     expect((screen.getByLabelText('Radar mph for this pitch') as HTMLInputElement).value).toBe('');
-    await user.click(screen.getByRole('button', { name: 'Z Zone only' }));
+    await user.click(screen.getByRole('button', { name: 'Z Zone' }));
     await screen.findByText(/Saved #2/);
     expect((await screen.findAllByText('2 / 12')).length).toBe(1);
 
     // Switch to lane 2: no radar field, its own count.
     await user.click(screen.getByRole('tab', { name: /Jack/ }));
     expect(screen.queryByLabelText('Radar mph for this pitch')).toBeNull();
-    await user.click(await screen.findByRole('button', { name: 'O Outside' }));
+    await user.click(await screen.findByRole('button', { name: 'O Out' }));
     await screen.findByText(/Saved #1/);
     await user.click(await screen.findByRole('button', { name: 'Undo last' }));
     await screen.findByText('Removed pitch 1.');

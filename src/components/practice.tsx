@@ -186,9 +186,9 @@ export function ScoringKey() {
       <ZoneDiagram />
       <dl>
         <div><dt>T Target</dt><dd>Ball center within 6″ of the original pocket, line included.</dd></div>
-        <div><dt>Z Zone only</dt><dd>Outside the circle, inside the 17″ × 24″ box, line included.</dd></div>
-        <div><dt>O Outside</dt><dd>Outside the box, or bounced.</dd></div>
-        <div><dt>? Unscored</dt><dd>View blocked or unsure. Still a pitch.</dd></div>
+        <div><dt>Z Zone</dt><dd>Outside the circle, inside the 17″ × 24″ box, line included.</dd></div>
+        <div><dt>O Out</dt><dd>Outside the box, or bounced.</dd></div>
+        <div><dt>? No call</dt><dd>View blocked or unsure. Still a pitch.</dd></div>
       </dl>
       <p className="hint">Pocket on the plate centerline, 30″ high, same depth every pitch. Judge the ball at arrival, before framing. 4″ over and 4″ up is T. 5″ over and 5″ up is Z. Visual estimates for practice, not umpire strikes.</p>
     </div>
@@ -240,7 +240,7 @@ export function SummaryTable({ rows, previous }: { rows: PitchRecord[]; previous
     <div className="summary">
       <div className="stats">
         <div><strong>{s.thrown}</strong><span>Pitches thrown (actual workload)</span></div>
-        <div><strong>{s.unknown}</strong><span>Unscored (?), still counted</span></div>
+        <div><strong>{s.unknown}</strong><span>No call (?), still counted</span></div>
         <div><strong>{rate(s.targets, s.scored)}</strong><span>Target: T / scored · estimated</span></div>
         <div><strong>{rate(s.zone, s.scored)}</strong><span>Zone: (T + Z) / scored · estimated</span></div>
       </div>
