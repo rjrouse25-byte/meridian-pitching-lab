@@ -4,7 +4,7 @@ import { db, displayName } from '../db';
 import { Photo, navigate } from '../components/common';
 import { gradeFromGradYear, gradeLabel } from '../lib/grade';
 import { boiseDate, prettyDate } from '../lib/bullpen';
-import { pitcherProgress, rankOverall, type PitcherProgress } from '../lib/progress';
+import { pitcherProgress, rankOverall, readStandards, type PitcherProgress } from '../lib/progress';
 import {
   DEPTH_ROLES,
   DEPTH_TEAMS,
@@ -43,7 +43,7 @@ function useBoard() {
     ]);
     const progress = new Map<string, PitcherProgress>();
     for (const a of athletes) progress.set(a.id, pitcherProgress(a.id, sessions, pitches, []));
-    const place = new Map(rankOverall(athletes.map((a) => a.id), progress).map((r, i) => [r.athleteId, i + 1]));
+    const place = new Map(rankOverall(athletes.map((a) => a.id), progress, readStandards()).map((r, i) => [r.athleteId, i + 1]));
     // Best overall order first, then pitchers without enough bullpen data, A to Z.
     athletes.sort((x, y) => (place.get(x.id) ?? Infinity) - (place.get(y.id) ?? Infinity)
       || x.lastName.localeCompare(y.lastName) || x.firstName.localeCompare(y.firstName));
