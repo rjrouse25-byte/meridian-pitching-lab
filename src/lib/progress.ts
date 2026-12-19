@@ -325,7 +325,7 @@ export function groupSummary(key: GroupKey, label: string, athletes: readonly At
       scored += pt.scored; zone += pt.zone; targets += pt.targets; fbScored += pt.fbScored; fbZone += pt.fbZone;
     }
     if (p.velo.recent !== null) velos.push(p.velo.recent);
-    const d = p.zone.direction;
+    const d = p.target.direction; // Target % leads (coach's choice, Dec 19)
     if (d === 'up') improving += 1;
     else if (d === 'down') dropping += 1;
     else if (d === 'flat') steady += 1;
@@ -344,18 +344,18 @@ export function groupSummary(key: GroupKey, label: string, athletes: readonly At
 }
 
 /** Pooled zone % for a group, by week (Monday start), for the staff trend line. */
-export function weeklyZone(athletes: readonly Athlete[], progress: ReadonlyMap<string, PitcherProgress>): Array<{ week: string; zonePct: number; scored: number; pitchers: number }> {
-  const weeks = new Map<string, { zone: number; scored: number; ids: Set<string> }>();
+export function weeklyZone(athletes: readonly Athlete[], progress: ReadonlyMap<string, PitcherProgress>): Array<{ week: string; zonePct: number; targetPct: number; scored: number; pitchers: number }> {
+  const weeks = new Map<string, { zone: number; targets: number; scored: number; ids: Set<string> }>();
   for (const a of athletes) {
     for (const pt of progress.get(a.id)?.points ?? []) {
       if (!pt.scored) continue;
       const w = weekOf(pt.date);
-      const e = weeks.get(w) ?? { zone: 0, scored: 0, ids: new Set<string>() };
-      e.zone += pt.zone; e.scored += pt.scored; e.ids.add(a.id);
+      const e = weeks.get(w) ?? { zone: 0, targets: 0, scored: 0, ids: new Set<string>() };
+      e.zone += pt.zone; e.targets += pt.targets; e.scored += pt.scored; e.ids.add(a.id);
       weeks.set(w, e);
     }
   }
-  return [...weeks.entries()].sort(([x], [y]) => x.localeCompare(y)).map(([week, e]) => ({ week, zonePct: pp(e.zone / e.scored), scored: e.scored, pitchers: e.ids.size }));
+  return [...weeks.entries()].sort(([x], [y]) => x.localeCompare(y)).map(([week, e]) => ({ week, zonePct: pp(e.zone / e.scored), targetPct: pp(e.targets / e.scored), scored: e.scored, pitchers: e.ids.size }));
 }
 
 export function weekOf(date: string): string {
@@ -371,8 +371,8 @@ export function weekOf(date: string): string {
 export type RankMetric = 'zone' | 'target' | 'fbZone' | 'velo';
 
 export const RANK_METRICS: Array<[RankMetric, string]> = [
-  ['zone', 'Zone %'],
   ['target', 'Target %'],
+  ['zone', 'Zone %'],
   ['fbZone', 'Fastball zone %'],
   ['velo', 'Top fastball'],
 ];
@@ -413,19 +413,21 @@ export function rankChange(ids: readonly string[], progress: ReadonlyMap<string,
 }
 
 // ---------------------------------------------------------------------------
-// Overall: velocity and accuracy together, with no invented score.
-// Each pitcher's place on fastball velocity and on zone %, averaged. Ties share the average place.
+// Overall (coach's rule, Dec 19): velocity leads, Target % breaks near-ties. No weights, no score.
+// Pitchers are sorted by top fastball. A velocity group starts with the fastest remaining pitcher
+// and takes everyone within TOP_GAP mph of him. Inside a group, higher Target % goes first.
+// Other pitches are not part of this yet.
 
 export interface OverallRow {
   athleteId: string;
-  veloPlace: number;
-  zonePlace: number;
-  average: number; // (veloPlace + zonePlace) / 2, lower is better
+  group: number; // velocity group, 1 is the fastest
   velo: number;
   veloN: number;
   veloEffort: string;
-  zone: number;
-  zoneN: number;
+  target: number;
+  targetN: number;
+  targetHits: number;
+  zone: number | null; // shown second, not used in the order
 }
 
 /** Places 1..n, highest value first; tied values share the mean of their places. */
@@ -443,24 +445,22 @@ export function places(values: ReadonlyMap<string, number>): Map<string, number>
   return out;
 }
 
-/** Only pitchers ranked on both lists (a full bullpen of scored pitches and 5 radar fastballs). */
+/** Only pitchers with both a top fastball (5 radar fastballs) and a full bullpen of calls. */
 export function rankOverall(ids: readonly string[], progress: ReadonlyMap<string, PitcherProgress>): OverallRow[] {
   const velo = new Map(rankBest(ids, progress, 'velo').map((r) => [r.athleteId, r]));
-  const zone = new Map(rankBest(ids, progress, 'zone').map((r) => [r.athleteId, r]));
-  const both = ids.filter((id) => velo.has(id) && zone.has(id));
-  const vp = places(new Map(both.map((id) => [id, velo.get(id)!.value])));
-  const zp = places(new Map(both.map((id) => [id, zone.get(id)!.value])));
-  return both
-    .map((id) => ({
-      athleteId: id,
-      veloPlace: vp.get(id)!,
-      zonePlace: zp.get(id)!,
-      average: (vp.get(id)! + zp.get(id)!) / 2,
-      velo: velo.get(id)!.value,
-      veloN: velo.get(id)!.n,
-      veloEffort: progress.get(id)!.veloEffort,
-      zone: zone.get(id)!.value,
-      zoneN: zone.get(id)!.n,
-    }))
-    .sort((a, b) => a.average - b.average || a.veloPlace - b.veloPlace);
+  const target = new Map(rankBest(ids, progress, 'target').map((r) => [r.athleteId, r]));
+  const both = ids.filter((id) => velo.has(id) && target.has(id)).sort((a, b) => velo.get(b)!.value - velo.get(a)!.value);
+  const rows: OverallRow[] = [];
+  let group = 0;
+  let leader = Infinity;
+  for (const id of both) {
+    const v = velo.get(id)!;
+    const t = target.get(id)!;
+    if (leader - v.value > TOP_GAP) { group += 1; leader = v.value; }
+    rows.push({
+      athleteId: id, group, velo: v.value, veloN: v.n, veloEffort: progress.get(id)!.veloEffort,
+      target: t.value, targetN: t.n, targetHits: Math.round((t.value / 100) * t.n), zone: progress.get(id)!.zone.recent,
+    });
+  }
+  return rows.sort((a, b) => a.group - b.group || b.target - a.target || b.velo - a.velo);
 }

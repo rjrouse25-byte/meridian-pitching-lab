@@ -126,21 +126,19 @@ describe('progress math', () => {
     expect(() => rankBest([A], map, 'arm')).not.toThrow();
   });
 
-  it('overall order averages velocity and zone places, ties share a place', () => {
+  it('overall: velocity groups 2 mph wide, Target % orders inside a group', () => {
     expect([...places(new Map([['a', 5], ['b', 7], ['c', 5]]))]).toEqual([['b', 1], ['a', 2.5], ['c', 2.5]]);
     const C = 'demo-caleb-whitaker';
+    const D = 'demo-diego-ramirez';
     const { sessions, pitches } = build([
-      bullpen(A, '2026-12-01', 18, { mph: 60 }), // most accurate, slowest
-      bullpen(B, '2026-12-01', 10, { mph: 70 }), // hardest, least accurate
-      bullpen(C, '2026-12-01', 15, { mph: 66 }), // second on both
+      bullpen(A, '2026-12-01', 12, { targets: 10, mph: 69 }), // top 70, most on target
+      bullpen(B, '2026-12-01', 18, { targets: 2, mph: 70 }), // top 71, fastest, few targets
+      bullpen(C, '2026-12-01', 15, { targets: 6, mph: 65 }), // top 66, next group
+      bullpen(D, '2026-12-01', 15, { targets: 12, mph: 60 }), // top 61, best target but slowest
     ]);
-    const map = new Map([A, B, C].map((id) => [id, pitcherProgress(id, sessions, pitches, [])]));
-    const rows = rankOverall([A, B, C], map);
-    expect(rows.map((r) => [r.athleteId, r.veloPlace, r.zonePlace, r.average])).toEqual([
-      [C, 2, 2, 2],
-      [B, 1, 3, 2],
-      [A, 3, 1, 2],
-    ].sort((x, y) => (x[3] as number) - (y[3] as number) || (x[1] as number) - (y[1] as number)));
+    const map = new Map([A, B, C, D].map((id) => [id, pitcherProgress(id, sessions, pitches, [])]));
+    const rows = rankOverall([A, B, C, D], map);
+    expect(rows.map((r) => [r.athleteId, r.group])).toEqual([[A, 1], [B, 1], [C, 2], [D, 3]]);
   });
 
   it('flags a top reading that stands apart and only calls top changes past 2 mph', () => {
@@ -174,8 +172,8 @@ describe('progress pages', () => {
 
   it('shows staff numbers, group breakdown, rankings and a pitcher page', async () => {
     const list = [
-      bullpen(A, '2026-12-01', 8, { mph: 66 }), bullpen(A, '2026-12-03', 9, { mph: 66 }), bullpen(A, '2026-12-05', 18, { mph: 70 }), bullpen(A, '2026-12-07', 18, { mph: 70 }),
-      bullpen(B, '2026-12-01', 15), bullpen(B, '2026-12-03', 15), bullpen(B, '2026-12-05', 14),
+      bullpen(A, '2026-12-01', 8, { targets: 1, mph: 66 }), bullpen(A, '2026-12-03', 9, { targets: 1, mph: 66 }), bullpen(A, '2026-12-05', 18, { targets: 9, mph: 70 }), bullpen(A, '2026-12-07', 18, { targets: 9, mph: 70 }),
+      bullpen(B, '2026-12-01', 15, { targets: 4 }), bullpen(B, '2026-12-03', 15, { targets: 4 }), bullpen(B, '2026-12-05', 14, { targets: 4 }),
     ];
     const { sessions, pitches } = build(list);
     await db.sessions.bulkAdd(sessions);
@@ -195,6 +193,7 @@ describe('progress pages', () => {
     expect(rankings.textContent).not.toMatch(/arm number|of 10/);
     const quick = screen.getByRole('heading', { name: 'Quick look' }).closest('section')!;
     expect(within(quick).getByRole('button', { name: /Hardest thrower/ }).textContent).toContain('Mason');
+    expect(within(quick).getByRole('button', { name: /Most accurate/ }).textContent).toContain('on target');
     expect(within(quick).getByRole('heading', { name: 'Best overall' })).toBeTruthy();
 
     const user = userEvent.setup();
@@ -205,7 +204,16 @@ describe('progress pages', () => {
     expect(screen.getByText(/Only Moderate effort days are shown/)).toBeTruthy();
     expect(screen.getByText(/Top in the last 2 bullpens: 71 mph \(best of 20\) against 67 in the 2 before, \+4 mph\./)).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Top and average fastball by bullpen' })).toBeTruthy();
-    expect(screen.getByRole('img', { name: 'Zone and target percent by bullpen' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Target and zone percent by bullpen' })).toBeTruthy();
+  });
+
+  it('hides team chips until teams are assigned', async () => {
+    await db.athletes.toCollection().modify({ level: '' });
+    render(<App />);
+    await go('/progress');
+    expect(await screen.findByRole('heading', { name: 'By grade' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Varsity' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Juniors' }).length).toBeGreaterThan(0);
   });
 
   it('switches to a group with no bullpens', async () => {
