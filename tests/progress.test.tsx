@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../src/App';
@@ -205,6 +205,24 @@ describe('progress pages', () => {
     expect(screen.getByText(/Top in the last 2 bullpens: 71 mph \(best of 20\) against 67 in the 2 before, \+4 mph\./)).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Top and average fastball by bullpen' })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Target and zone percent by bullpen' })).toBeTruthy();
+  });
+
+  it('roster lists pitchers best first, with A to Z one tap away', async () => {
+    const { sessions, pitches } = build([
+      bullpen(B, '2026-12-01', 18, { targets: 8, mph: 75 }), // Jack Thornton, fastest
+      bullpen(A, '2026-12-01', 18, { targets: 8, mph: 65 }), // Mason Brooks
+    ]);
+    await db.sessions.bulkAdd(sessions);
+    await db.pitches.bulkAdd(pitches);
+    localStorage.removeItem('roster-order');
+    render(<App />);
+    await go('/roster');
+    await waitFor(() => expect(document.querySelectorAll('.place-badge').length).toBe(2));
+    const names = () => [...document.querySelectorAll('.card .card-last')].map((e) => e.textContent);
+    expect(names().slice(0, 2)).toEqual(['Thornton', 'Brooks']);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'A to Z' }));
+    await waitFor(() => expect(names()[0]).toBe('Banks'));
   });
 
   it('hides team chips until teams are assigned', async () => {
