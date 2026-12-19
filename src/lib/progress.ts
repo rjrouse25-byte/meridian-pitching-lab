@@ -1,0 +1,367 @@
+// Progress: per-pitcher trends, staff analytics by group, and rankings.
+// Plain deterministic arithmetic over finished fixed-middle bullpens. No AI, no projections.
+//
+// Definitions (every rate names its denominator):
+// - Zone %: (Target + Zone) / scored pitches. Scored = Target + Zone + Out; No call is left out.
+// - Target %: Target / scored pitches.
+// - Fastball zone %: the same as zone %, fastballs only.
+// - Fastball velocity: mean of radar-measured fastballs (Pocket Radar, measured). Only compared
+//   between bullpens thrown at the same effort, since an Easy bullpen is not slower "form".
+// - Arm number: the player's own 0 to 10 report (0 nothing, 10 worst). Manually entered, his own
+//   trend only. It never enters a ranking or a comparison between players.
+//
+// Trend: the most recent bullpens (up to 3) against the ones before them (up to 3), pooled.
+// A change counts as "up" or "down" only when its 90% interval leaves zero. Pitches inside one
+// bullpen are not independent, so the interval is a guide, not proof.
+import type { Athlete, CheckIn, PitchRecord, PitchSession } from '../types';
+import { gradeFromGradYear } from './grade';
+
+export const MIN_BULLPENS_FOR_TREND = 3;
+export const WINDOW = 3;
+const Z90 = 1.645;
+
+export interface SessionPoint {
+  sessionId: string;
+  date: string;
+  effort: string;
+  scored: number;
+  zone: number; // Target + Zone
+  targets: number;
+  fbScored: number;
+  fbZone: number;
+  fbMph: number[]; // radar-measured fastballs
+}
+
+export type Direction = 'up' | 'down' | 'flat' | 'early';
+
+export interface Change {
+  /** Recent minus earlier. Percentage points for rates, mph for velocity, scale points for the arm number. */
+  diff: number | null;
+  low: number | null;
+  high: number | null;
+  direction: Direction;
+  recentN: number; // denominator of the recent window (pitches, or reports)
+  earlierN: number;
+  recent: number | null;
+  earlier: number | null;
+}
+
+/** Sessions that may be pooled for accuracy. Moving-target sessions, once they exist, are kept out. */
+export function isFixedMiddle(s: PitchSession): boolean {
+  const kind = (s as PitchSession & { kind?: string }).kind;
+  return !kind || kind === 'fixed';
+}
+
+export function isFastball(pitchType: string): boolean {
+  return pitchType === 'Fastball';
+}
+
+export function sessionPoints(sessions: readonly PitchSession[], pitches: readonly PitchRecord[]): SessionPoint[] {
+  const bySession = new Map<string, PitchRecord[]>();
+  for (const p of pitches) {
+    const list = bySession.get(p.sessionId);
+    if (list) list.push(p);
+    else bySession.set(p.sessionId, [p]);
+  }
+  return sessions
+    .filter((s) => s.status === 'finished' && isFixedMiddle(s))
+    .map((s) => {
+      const pt: SessionPoint = { sessionId: s.id, date: s.date, effort: s.setup?.effort ?? '', scored: 0, zone: 0, targets: 0, fbScored: 0, fbZone: 0, fbMph: [] };
+      for (const p of bySession.get(s.id) ?? []) {
+        const fb = isFastball(p.pitchType);
+        if (p.call !== '?') {
+          pt.scored += 1;
+          if (p.call !== 'O') pt.zone += 1;
+          if (p.call === 'T') pt.targets += 1;
+          if (fb) {
+            pt.fbScored += 1;
+            if (p.call !== 'O') pt.fbZone += 1;
+          }
+        }
+        if (fb && typeof p.mph === 'number' && Number.isFinite(p.mph)) pt.fbMph.push(p.mph);
+      }
+      return pt;
+    })
+    .filter((pt) => pt.scored > 0 || pt.fbMph.length > 0)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.sessionId.localeCompare(b.sessionId));
+}
+
+/** Splits a time-ordered list into the earlier and recent windows used for every trend. */
+export function windows<T>(list: readonly T[]): { earlier: T[]; recent: T[] } {
+  const n = list.length;
+  if (n < MIN_BULLPENS_FOR_TREND) return { earlier: [], recent: list.slice() };
+  const recentSize = Math.min(WINDOW, Math.ceil(n / 2));
+  const recent = list.slice(n - recentSize);
+  const earlier = list.slice(Math.max(0, n - recentSize - WINDOW), n - recentSize);
+  return { earlier, recent };
+}
+
+const pp = (x: number) => Math.round(x * 1000) / 10;
+
+/** Change in a pooled proportion, in percentage points, with a 90% normal interval. */
+export function proportionChange(recentHits: number, recentN: number, earlierHits: number, earlierN: number, enough: boolean): Change {
+  const recent = recentN > 0 ? recentHits / recentN : null;
+  const earlier = earlierN > 0 ? earlierHits / earlierN : null;
+  if (!enough || recent === null || earlier === null) {
+    return { diff: null, low: null, high: null, direction: 'early', recentN, earlierN, recent: recent === null ? null : pp(recent), earlier: earlier === null ? null : pp(earlier) };
+  }
+  const d = recent - earlier;
+  const se = Math.sqrt((recent * (1 - recent)) / recentN + (earlier * (1 - earlier)) / earlierN);
+  // With a perfect or empty rate the normal interval collapses; borrow a floor so 20/20 is not "certain".
+  const seFloor = Math.max(se, Math.sqrt(0.25 / recentN + 0.25 / earlierN) / 2);
+  const low = d - Z90 * seFloor;
+  const high = d + Z90 * seFloor;
+  return { diff: pp(d), low: pp(low), high: pp(high), direction: low > 0 ? 'up' : high < 0 ? 'down' : 'flat', recentN, earlierN, recent: pp(recent), earlier: pp(earlier) };
+}
+
+function meanSd(xs: readonly number[]): { mean: number; sd: number } {
+  const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
+  const v = xs.length > 1 ? xs.reduce((a, b) => a + (b - mean) ** 2, 0) / (xs.length - 1) : 0;
+  return { mean, sd: Math.sqrt(v) };
+}
+
+const r1 = (x: number) => Math.round(x * 10) / 10;
+
+/** Change in a mean (velocity or arm number), with a 90% normal interval. */
+export function meanChange(recentXs: readonly number[], earlierXs: readonly number[], enough: boolean, minSe = 0): Change {
+  const recent = recentXs.length ? meanSd(recentXs) : null;
+  const earlier = earlierXs.length ? meanSd(earlierXs) : null;
+  const base = { recentN: recentXs.length, earlierN: earlierXs.length, recent: recent ? r1(recent.mean) : null, earlier: earlier ? r1(earlier.mean) : null };
+  if (!enough || !recent || !earlier || recentXs.length < 2 || earlierXs.length < 2) return { ...base, diff: null, low: null, high: null, direction: 'early' };
+  const d = recent.mean - earlier.mean;
+  const se = Math.max(minSe, Math.sqrt(recent.sd ** 2 / recentXs.length + earlier.sd ** 2 / earlierXs.length));
+  const low = d - Z90 * se;
+  const high = d + Z90 * se;
+  return { ...base, diff: r1(d), low: r1(low), high: r1(high), direction: low > 0 ? 'up' : high < 0 ? 'down' : 'flat' };
+}
+
+// ---------------------------------------------------------------------------
+// Arm reports. Read the new 0 to 10 number when present; older check-ins only had words.
+
+export interface ArmPoint {
+  date: string;
+  scale: number | null; // 0 to 10, 10 worst; null for older check-ins without a number
+  word: string; // older check-ins: good, tired, sore, pain
+  areas: string[];
+  pain: boolean; // flagged pain, or the older Pain answer
+}
+
+type CheckInLike = CheckIn & { armScale?: number | null; areas?: string[]; flag?: string };
+
+export function armPoints(checkins: readonly CheckIn[]): ArmPoint[] {
+  return (checkins as readonly CheckInLike[])
+    .map((c) => {
+      const scale = typeof c.armScale === 'number' && Number.isFinite(c.armScale) ? c.armScale : null;
+      const word = c.armFeel ?? '';
+      return { date: c.date, scale, word, areas: c.areas ?? [], pain: c.flag === 'pain' || word === 'pain' };
+    })
+    .filter((a) => a.scale !== null || a.word || a.pain)
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// ---------------------------------------------------------------------------
+// One pitcher.
+
+export interface PitcherProgress {
+  athleteId: string;
+  bullpens: number;
+  points: SessionPoint[];
+  zone: Change;
+  target: Change;
+  fbZone: Change;
+  velo: Change;
+  veloEffort: string; // effort the velocity trend is compared at
+  veloPoints: Array<{ date: string; mean: number; high: number; n: number }>;
+  topMph: number | null; // highest measured fastball at that effort, recent window
+  arm: Change; // own trend only
+  armPoints: ArmPoint[];
+  painReports: number;
+}
+
+function sum(list: readonly SessionPoint[], k: 'scored' | 'zone' | 'targets' | 'fbScored' | 'fbZone'): number {
+  return list.reduce((a, p) => a + p[k], 0);
+}
+
+export function pitcherProgress(athleteId: string, sessions: readonly PitchSession[], pitches: readonly PitchRecord[], checkins: readonly CheckIn[]): PitcherProgress {
+  const mine = sessions.filter((s) => s.athleteId === athleteId);
+  const mineIds = new Set(mine.map((s) => s.id));
+  const points = sessionPoints(mine, pitches.filter((p) => mineIds.has(p.sessionId)));
+  const scoredPts = points.filter((p) => p.scored > 0);
+  const { earlier, recent } = windows(scoredPts);
+  const enough = scoredPts.length >= MIN_BULLPENS_FOR_TREND;
+
+  const fbPts = points.filter((p) => p.fbScored > 0);
+  const fbw = windows(fbPts);
+
+  // Velocity: only bullpens at the effort of the most recent radar bullpen.
+  const radar = points.filter((p) => p.fbMph.length > 0);
+  const veloEffort = radar.length ? radar[radar.length - 1].effort : '';
+  const sameEffort = radar.filter((p) => p.effort === veloEffort);
+  const vw = windows(sameEffort);
+  const recentMph = vw.recent.flatMap((p) => p.fbMph);
+  const velo = meanChange(recentMph, vw.earlier.flatMap((p) => p.fbMph), sameEffort.length >= MIN_BULLPENS_FOR_TREND, 0.4);
+
+  const arms = armPoints(checkins.filter((c) => c.athleteId === athleteId));
+  const scaled = arms.filter((a) => a.scale !== null);
+  const aw = windows(scaled);
+  const arm = meanChange(aw.recent.map((a) => a.scale!), aw.earlier.map((a) => a.scale!), scaled.length >= MIN_BULLPENS_FOR_TREND, 0.5);
+
+  return {
+    athleteId,
+    bullpens: scoredPts.length,
+    points,
+    zone: proportionChange(sum(recent, 'zone'), sum(recent, 'scored'), sum(earlier, 'zone'), sum(earlier, 'scored'), enough),
+    target: proportionChange(sum(recent, 'targets'), sum(recent, 'scored'), sum(earlier, 'targets'), sum(earlier, 'scored'), enough),
+    fbZone: proportionChange(sum(fbw.recent, 'fbZone'), sum(fbw.recent, 'fbScored'), sum(fbw.earlier, 'fbZone'), sum(fbw.earlier, 'fbScored'), fbPts.length >= MIN_BULLPENS_FOR_TREND),
+    velo,
+    veloEffort,
+    veloPoints: sameEffort.map((p) => ({ date: p.date, mean: r1(meanSd(p.fbMph).mean), high: Math.max(...p.fbMph), n: p.fbMph.length })),
+    topMph: recentMph.length ? Math.max(...recentMph) : null,
+    arm,
+    armPoints: arms,
+    painReports: arms.filter((a) => a.pain).length,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Groups: whole staff, by team level, by grade.
+
+export type GroupKey = 'all' | 'Varsity' | 'JV' | 'Freshman' | 'g9' | 'g10' | 'g11' | 'g12';
+
+export const GROUPS: Array<[GroupKey, string]> = [
+  ['all', 'Whole staff'],
+  ['Varsity', 'Varsity'],
+  ['JV', 'JV'],
+  ['Freshman', 'Freshman team'],
+  ['g12', 'Seniors'],
+  ['g11', 'Juniors'],
+  ['g10', 'Sophomores'],
+  ['g9', 'Freshmen (9th grade)'],
+];
+
+export function inGroup(a: Athlete, key: GroupKey, now: Date = new Date()): boolean {
+  if (key === 'all') return true;
+  if (key.startsWith('g')) return gradeFromGradYear(a.gradYear, now) === Number(key.slice(1));
+  return a.level === key;
+}
+
+export interface GroupSummary {
+  key: GroupKey;
+  label: string;
+  pitchers: number;
+  withBullpens: number;
+  bullpens: number;
+  scored: number;
+  zonePct: number | null;
+  targetPct: number | null;
+  fbScored: number;
+  fbZonePct: number | null;
+  /** Mean of each pitcher's own recent fastball average, so one pitcher with many pitches does not dominate. */
+  fbMph: number | null;
+  fbMphPitchers: number;
+  improving: number;
+  steady: number;
+  dropping: number;
+  tooEarly: number;
+}
+
+export function groupSummary(key: GroupKey, label: string, athletes: readonly Athlete[], progress: ReadonlyMap<string, PitcherProgress>, now: Date = new Date()): GroupSummary {
+  const members = athletes.filter((a) => inGroup(a, key, now));
+  let bullpens = 0, scored = 0, zone = 0, targets = 0, fbScored = 0, fbZone = 0, withBullpens = 0;
+  let improving = 0, steady = 0, dropping = 0, tooEarly = 0;
+  const velos: number[] = [];
+  for (const a of members) {
+    const p = progress.get(a.id);
+    if (!p || p.bullpens === 0) continue;
+    withBullpens += 1;
+    bullpens += p.bullpens;
+    for (const pt of p.points) {
+      scored += pt.scored; zone += pt.zone; targets += pt.targets; fbScored += pt.fbScored; fbZone += pt.fbZone;
+    }
+    if (p.velo.recent !== null) velos.push(p.velo.recent);
+    const d = p.zone.direction;
+    if (d === 'up') improving += 1;
+    else if (d === 'down') dropping += 1;
+    else if (d === 'flat') steady += 1;
+    else tooEarly += 1;
+  }
+  return {
+    key, label, pitchers: members.length, withBullpens, bullpens, scored,
+    zonePct: scored ? pp(zone / scored) : null,
+    targetPct: scored ? pp(targets / scored) : null,
+    fbScored,
+    fbZonePct: fbScored ? pp(fbZone / fbScored) : null,
+    fbMph: velos.length ? r1(velos.reduce((x, y) => x + y, 0) / velos.length) : null,
+    fbMphPitchers: velos.length,
+    improving, steady, dropping, tooEarly,
+  };
+}
+
+/** Pooled zone % for a group, by week (Monday start), for the staff trend line. */
+export function weeklyZone(athletes: readonly Athlete[], progress: ReadonlyMap<string, PitcherProgress>): Array<{ week: string; zonePct: number; scored: number; pitchers: number }> {
+  const weeks = new Map<string, { zone: number; scored: number; ids: Set<string> }>();
+  for (const a of athletes) {
+    for (const pt of progress.get(a.id)?.points ?? []) {
+      if (!pt.scored) continue;
+      const w = weekOf(pt.date);
+      const e = weeks.get(w) ?? { zone: 0, scored: 0, ids: new Set<string>() };
+      e.zone += pt.zone; e.scored += pt.scored; e.ids.add(a.id);
+      weeks.set(w, e);
+    }
+  }
+  return [...weeks.entries()].sort(([x], [y]) => x.localeCompare(y)).map(([week, e]) => ({ week, zonePct: pp(e.zone / e.scored), scored: e.scored, pitchers: e.ids.size }));
+}
+
+export function weekOf(date: string): string {
+  const d = new Date(`${date}T12:00:00Z`);
+  const dow = (d.getUTCDay() + 6) % 7; // Monday = 0
+  d.setUTCDate(d.getUTCDate() - dow);
+  return d.toISOString().slice(0, 10);
+}
+
+// ---------------------------------------------------------------------------
+// Rankings. Accuracy and velocity only. The arm number never appears here.
+
+export type RankMetric = 'zone' | 'target' | 'fbZone' | 'velo';
+
+export const RANK_METRICS: Array<[RankMetric, string]> = [
+  ['zone', 'Zone %'],
+  ['target', 'Target %'],
+  ['fbZone', 'Fastball zone %'],
+  ['velo', 'Fastball velocity'],
+];
+
+export const MIN_RECENT_PITCHES = 20; // a single 20-pitch bullpen is the least we rank on
+
+export interface RankRow {
+  athleteId: string;
+  value: number; // recent value, or the change for improved/dropping lists
+  n: number; // denominator behind it
+  change: Change;
+}
+
+function changeFor(p: PitcherProgress, m: RankMetric): Change {
+  return m === 'zone' ? p.zone : m === 'target' ? p.target : m === 'fbZone' ? p.fbZone : p.velo;
+}
+
+/** Best right now: recent window value, highest first. Needs a full bullpen's worth of pitches. */
+export function rankBest(ids: readonly string[], progress: ReadonlyMap<string, PitcherProgress>, m: RankMetric): RankRow[] {
+  return ids
+    .map((id) => progress.get(id))
+    .filter((p): p is PitcherProgress => !!p)
+    .map((p) => ({ p, c: changeFor(p, m) }))
+    .filter(({ c }) => c.recent !== null && c.recentN >= (m === 'velo' ? 5 : MIN_RECENT_PITCHES))
+    .map(({ p, c }) => ({ athleteId: p.athleteId, value: c.recent!, n: c.recentN, change: c }))
+    .sort((a, b) => b.value - a.value);
+}
+
+/** Most improved (or biggest drop): change against his own earlier bullpens. Needs 3 bullpens. */
+export function rankChange(ids: readonly string[], progress: ReadonlyMap<string, PitcherProgress>, m: RankMetric, which: 'improved' | 'dropping'): RankRow[] {
+  const rows = ids
+    .map((id) => progress.get(id))
+    .filter((p): p is PitcherProgress => !!p)
+    .map((p) => ({ athleteId: p.athleteId, change: changeFor(p, m) }))
+    .filter(({ change }) => change.diff !== null && (which === 'improved' ? change.diff > 0 : change.diff < 0))
+    .map(({ athleteId, change }) => ({ athleteId, value: change.diff!, n: change.recentN, change }));
+  return rows.sort((a, b) => (which === 'improved' ? b.value - a.value : a.value - b.value));
+}
