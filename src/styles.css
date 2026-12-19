@@ -246,6 +246,18 @@ dd { margin: 0; }
 .plan-foot { margin-top: 24px; }
 a.btn { text-decoration: none; }
 .panel.sent { opacity: .7; }
+
+/* Progress: trends and rankings */
+.spark { margin: 6px 0 0; }
+.spark svg { width: 100%; height: auto; display: block; overflow: visible; }
+.spark-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.spark-dot { fill: var(--accent); stroke: var(--card); stroke-width: 2; }
+.spark-grid { stroke: var(--line); stroke-width: 1; }
+.spark-axis { fill: var(--muted); font-size: 11px; }
+.spark figcaption { margin-top: 2px; }
+.rank h3 { font-size: 16px; margin: 14px 0 4px; }
+.rank-n { width: 20px; text-align: right; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tabs a { font-size: 14px; padding: 12px 2px; }
 .scale { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 10px; }
 .scale-n { font: inherit; font-weight: 800; font-size: 18px; min-height: 46px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
 .scale-n.on { background: var(--navy); color: var(--maize); border-color: var(--navy); }

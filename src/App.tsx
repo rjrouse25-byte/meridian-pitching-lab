@@ -10,6 +10,7 @@ import { Practice } from './pages/Practice';
 import { Helper } from './pages/Helper';
 import { ImportHelper } from './pages/ImportHelper';
 import { PrintCards } from './pages/PrintCards';
+import { PitcherProgressPage, Progress } from './pages/Progress';
 import { Roster } from './pages/Roster';
 import { Settings } from './pages/Settings';
 import { Trainer } from './pages/Trainer';
@@ -17,6 +18,7 @@ import { Trainer } from './pages/Trainer';
 const TABS: Array<[string, string]> = [
   ['/roster', 'Roster'],
   ['/practice', 'Practice'],
+  ['/progress', 'Progress'],
   ['/train', 'Names'],
   ['/intake', 'History'],
   ['/settings', 'Settings'],
@@ -28,6 +30,7 @@ export function App() {
   const [path, query = ''] = route.split('?');
   const param = (k: string) => new URLSearchParams(query).get(k);
   const groupMatch = /^\/practice\/group\/(.+)$/.exec(path);
+  const progressMatch = /^\/progress\/(.+)$/.exec(path);
   const cardMatch = /^\/practice\/card\/(.+)$/.exec(path);
   let page;
   if (groupMatch) page = <Lanes key={groupMatch[1]} groupId={decodeURIComponent(groupMatch[1])} />;
@@ -37,6 +40,8 @@ export function App() {
   else if (path === '/practice/import') page = <ImportHelper />;
   else if (path === '/practice/print') page = <PrintCards groupId={param('group')} />;
   else if (path.startsWith('/practice')) page = <Practice />;
+  else if (progressMatch) page = <PitcherProgressPage key={progressMatch[1]} id={decodeURIComponent(progressMatch[1])} />;
+  else if (path.startsWith('/progress')) page = <Progress />;
   else if (athleteMatch) page = <AthleteForm key={athleteMatch[1]} id={decodeURIComponent(athleteMatch[1])} />;
   else if (route.startsWith('/train')) page = <Trainer />;
   else if (route.startsWith('/intake')) page = <Intake />;
