@@ -15,6 +15,10 @@ import {
   rankBest,
   rankChange,
   rankOverall,
+  readStandards,
+  saveStandards,
+  hasStandards,
+  type VeloStandards,
   weeklyZone,
   type GroupKey,
   type PitcherProgress,
@@ -47,6 +51,7 @@ export function Progress() {
   const data = useProgress();
   const [group, setGroup] = useState<GroupKey>('all');
   const [metric, setMetric] = useState<RankMetric>('target');
+  const [standards, setStandards] = useState<VeloStandards>(readStandards);
   const derived = useMemo(() => {
     if (!data) return null;
     const members = data.athletes.filter((a) => inGroup(a, group));
@@ -58,13 +63,13 @@ export function Progress() {
       breakdown: shownGroups(data.athletes).filter(([k]) => k !== 'all').map(([k, label]) => groupSummary(k, label, data.athletes, data.progress)),
       weeks: weeklyZone(members, data.progress),
       best: rankBest(ids, data.progress, metric),
-      overall: rankOverall(ids, data.progress),
+      overall: rankOverall(ids, data.progress, standards),
       hardest: leader(rankBest(ids, data.progress, 'velo')),
       accurate: leader(rankBest(ids, data.progress, 'target')),
       improved: rankChange(ids, data.progress, metric, 'improved'),
       dropping: rankChange(ids, data.progress, metric, 'dropping'),
     };
-  }, [data, group, metric]);
+  }, [data, group, metric, standards]);
   if (!data || !derived) return null;
   const byId = new Map(data.athletes.map((a) => [a.id, a]));
   const s = derived.summary;
@@ -89,7 +94,7 @@ export function Progress() {
         </div>
       ) : (
         <>
-          <Overview derived={derived} byId={byId} progress={data.progress} />
+          <Overview derived={derived} byId={byId} progress={data.progress} standards={standards} onStandards={(v) => { saveStandards(v); setStandards(v); }} />
           <h2>Group numbers</h2>
           <div className="stats">
             <div><strong>{s.targetPct}%</strong><span>Target % · {s.scored} pitches</span></div>
@@ -197,13 +202,20 @@ const ord = (n: number) => {
   return `${n}${s}`;
 };
 
-function Overview({ derived, byId, progress }: {
+const GAME_EFFORT = new Set(['100%', 'Game-like']);
+
+function Overview({ derived, byId, progress, standards, onStandards }: {
+  standards: VeloStandards;
+  onStandards: (v: VeloStandards) => void;
   derived: { overall: ReturnType<typeof rankOverall>; hardest: ReturnType<typeof rankBest>[number] | null; accurate: ReturnType<typeof rankBest>[number] | null };
   byId: Map<string, Athlete>;
   progress: Map<string, PitcherProgress>;
 }) {
   const { overall, hardest, accurate } = derived;
   const efforts = new Set(overall.map((r) => r.veloEffort));
+  const set = hasStandards(standards);
+  const belowGame = overall.some((r) => r.velo !== null && !GAME_EFFORT.has(r.veloEffort));
+  const [editing, setEditing] = useState(false);
   return (
     <section className="panel">
       <h2>Quick look</h2>
@@ -244,16 +256,23 @@ function Overview({ derived, byId, progress }: {
                     <Photo athlete={a} size={36} />
                     <span className="pname">
                       <strong>{displayName(a)}</strong>
-                      <span className="hint">{r.velo !== null ? `${r.velo} mph top${progress.get(r.athleteId)!.topCheck.check ? ' (check)' : ''}` : 'no radar yet'} · {r.target !== null ? `target ${r.targetHits} of ${r.targetN} (${r.target}%)` : 'no calls yet'}{r.small ? ' · small sample' : ''}</span>
+                      <span className="hint">{r.velo !== null ? `${r.velo} mph top${r.veloEffort ? ` at ${r.veloEffort}` : ''}${progress.get(r.athleteId)!.topCheck.check ? ' (check)' : ''}` : 'no radar yet'} · {r.target !== null ? `target ${r.targetHits} of ${r.targetN} (${r.target}%)` : 'no calls yet'}{r.small ? ' · small sample' : ''}</span>
                     </span>
-                    {newGroup && <span className="pill">{r.group ? `Velo group ${r.group}` : 'No radar yet'}</span>}
+                    {newGroup && <span className="pill">{r.label}</span>}
                   </button>
                 </li>
               );
             })}
           </ol>
         )}
-        <p className="hint">Velocity first: pitchers within 2 mph of each other on top fastball share a velo group, and inside a group the higher Target % goes first. Uses each pitcher's most recent bullpens (up to 3). Velocity counts fastballs plus pitches with no type tapped. Small sample means under 20 calls or under 5 radar readings. Other pitches will count once they're charted.{efforts.size > 1 ? ' Not everyone\'s latest radar bullpen was at the same effort, so velocity places are rough.' : ''}</p>
+        {editing ? (
+          <StandardsForm standards={standards} onSave={(v) => { onStandards(v); setEditing(false); }} onCancel={() => setEditing(false)} />
+        ) : (
+          <button className="btn small" onClick={() => setEditing(true)}>{set ? 'Change velo standards' : 'Set velo standards'}</button>
+        )}
+        <p className="hint">{set
+          ? `Velocity first, by your standards: varsity starter ${standards.starter ?? 'not set'}, varsity ${standards.varsity ?? 'not set'} mph top fastball. Inside each tier the higher Target % goes first.`
+          : 'Velocity first: until you set your standards, pitchers within 2 mph of each other on top fastball share a velo group. Inside a group the higher Target % goes first.'}{belowGame ? ' Most readings so far are below game effort, so tops will read low against a game-speed standard until full-effort bullpens start.' : ''} Uses each pitcher's most recent bullpens (up to 3). Velocity counts fastballs plus pitches with no type tapped. Small sample means under 20 calls or under 5 radar readings. Other pitches will count once they're charted.{efforts.size > 1 ? ' Not everyone\'s latest radar bullpen was at the same effort, so velocity places are rough.' : ''}</p>
       </div>
     </section>
   );
@@ -268,4 +287,26 @@ function shownGroups(athletes: readonly Athlete[]): Array<[GroupKey, string]> {
 /** The leader from full samples when there is one; otherwise the best small sample, labelled. */
 function leader<T extends { small?: boolean }>(rows: T[]): T | null {
   return rows.find((r) => !r.small) ?? rows[0] ?? null;
+}
+
+/** The coach types his own cutoffs. Blank stays blank: no numbers are suggested. */
+function StandardsForm({ standards, onSave, onCancel }: { standards: VeloStandards; onSave: (v: VeloStandards) => void; onCancel: () => void }) {
+  const [starter, setStarter] = useState(standards.starter?.toString() ?? '');
+  const [varsity, setVarsity] = useState(standards.varsity?.toString() ?? '');
+  const num = (x: string) => { const n = Number(x); return x.trim() && Number.isFinite(n) && n > 0 ? n : null; };
+  const bad = (starter.trim() && num(starter) === null) || (varsity.trim() && num(varsity) === null);
+  return (
+    <div className="private-box">
+      <p className="hint">Top fastball at game effort, in mph, that you'd want in your league. Your standard, not a measured one. Leave one blank to skip that tier.</p>
+      <div className="two">
+        <label>Good enough to start on varsity<input inputMode="decimal" value={starter} onChange={(e) => setStarter(e.target.value)} /></label>
+        <label>Good enough to pitch on varsity<input inputMode="decimal" value={varsity} onChange={(e) => setVarsity(e.target.value)} /></label>
+      </div>
+      {bad && <p className="error">Use a number of mph.</p>}
+      <div className="row">
+        <button className="btn small primary" disabled={!!bad} onClick={() => onSave({ starter: num(starter), varsity: num(varsity) })}>Save</button>
+        <button className="btn small ghost" onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  );
 }

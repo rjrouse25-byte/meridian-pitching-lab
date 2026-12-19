@@ -431,8 +431,47 @@ export function rankChange(ids: readonly string[], progress: ReadonlyMap<string,
 // and takes everyone within TOP_GAP mph of him. Inside a group, higher Target % goes first.
 // Other pitches are not part of this yet.
 
+/**
+ * The coach's own velocity standards (top fastball, mph, at game effort). Typed by the coach; the app
+ * supplies no numbers. Blank means not set, and Best overall falls back to 2 mph groups.
+ */
+export interface VeloStandards {
+  starter: number | null; // good enough to start on varsity
+  varsity: number | null; // good enough to compete on varsity
+}
+
+export const NO_STANDARDS: VeloStandards = { starter: null, varsity: null };
+const STANDARDS_KEY = 'velo-standards';
+
+export function readStandards(): VeloStandards {
+  try {
+    const v = JSON.parse(localStorage.getItem(STANDARDS_KEY) ?? 'null');
+    const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : null);
+    return v ? { starter: num(v.starter), varsity: num(v.varsity) } : NO_STANDARDS;
+  } catch {
+    return NO_STANDARDS;
+  }
+}
+
+export function saveStandards(s: VeloStandards): void {
+  localStorage.setItem(STANDARDS_KEY, JSON.stringify(s));
+  window.dispatchEvent(new Event('velo-standards'));
+}
+
+export function hasStandards(s: VeloStandards): boolean {
+  return s.starter !== null || s.varsity !== null;
+}
+
+/** Tier from the coach's standards: 1 starter, 2 varsity, 3 below both. */
+export function standardTier(top: number, s: VeloStandards): { tier: number; label: string } {
+  if (s.starter !== null && top >= s.starter) return { tier: 1, label: 'Varsity starter velo' };
+  if (s.varsity !== null && top >= s.varsity) return { tier: 2, label: 'Varsity velo' };
+  return { tier: 3, label: 'Building velo' };
+}
+
 export interface OverallRow {
   athleteId: string;
+  label: string; // the group's name shown on screen
   group: number; // velocity group, 1 is the fastest; 0 means no radar readings yet (listed last)
   velo: number | null;
   veloN: number;
@@ -460,24 +499,34 @@ export function places(values: ReadonlyMap<string, number>): Map<string, number>
 }
 
 /** Every pitcher with any charted pitch. Small samples are labelled, never dropped. */
-export function rankOverall(ids: readonly string[], progress: ReadonlyMap<string, PitcherProgress>): OverallRow[] {
+export function rankOverall(ids: readonly string[], progress: ReadonlyMap<string, PitcherProgress>, standards: VeloStandards = NO_STANDARDS): OverallRow[] {
   const velo = new Map(rankBest(ids, progress, 'velo').map((r) => [r.athleteId, r]));
   const target = new Map(rankBest(ids, progress, 'target').map((r) => [r.athleteId, r]));
   const any = ids.filter((id) => velo.has(id) || target.has(id));
   const byVelo = any.filter((id) => velo.has(id)).sort((a, b) => velo.get(b)!.value - velo.get(a)!.value);
   const groupOf = new Map<string, number>();
-  let group = 0;
-  let leader = Infinity;
-  for (const id of byVelo) {
-    const v = velo.get(id)!.value;
-    if (leader - v > TOP_GAP) { group += 1; leader = v; }
-    groupOf.set(id, group);
+  const labelOf = new Map<string, string>();
+  if (hasStandards(standards)) {
+    for (const id of byVelo) {
+      const t = standardTier(velo.get(id)!.value, standards);
+      groupOf.set(id, t.tier);
+      labelOf.set(id, t.label);
+    }
+  } else {
+    let group = 0;
+    let leader = Infinity;
+    for (const id of byVelo) {
+      const v = velo.get(id)!.value;
+      if (leader - v > TOP_GAP) { group += 1; leader = v; }
+      groupOf.set(id, group);
+      labelOf.set(id, `Velo group ${group}`);
+    }
   }
   const rows: OverallRow[] = any.map((id) => {
     const v = velo.get(id);
     const t = target.get(id);
     return {
-      athleteId: id, group: groupOf.get(id) ?? 0, velo: v?.value ?? null, veloN: v?.n ?? 0, veloEffort: progress.get(id)!.veloEffort,
+      athleteId: id, group: groupOf.get(id) ?? 0, label: labelOf.get(id) ?? 'No radar yet', velo: v?.value ?? null, veloN: v?.n ?? 0, veloEffort: progress.get(id)!.veloEffort,
       target: t?.value ?? null, targetN: t?.n ?? 0, targetHits: t ? Math.round((t.value / 100) * t.n) : 0, zone: progress.get(id)!.zone.recent,
       small: !!(v?.small || t?.small || !v || !t),
     };
