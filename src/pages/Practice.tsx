@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { db, displayName } from '../db';
 import { Photo, navigate } from '../components/common';
 import { CheckInForm, EFFORT, ScoringKey } from '../components/practice';
+import { ensureTeamKey, helperLink, lastPull, teamKey } from '../lib/sync';
 import {
   CONCERN_LABEL,
   boiseDate,
@@ -56,10 +57,18 @@ export function Practice() {
   const [linkMsg, setLinkMsg] = useState('');
 
   async function shareHelperLink() {
-    const url = `${location.origin}${location.pathname}#/helper`;
+    let url: string;
+    try {
+      const key = await ensureTeamKey();
+      url = helperLink(`${location.origin}${location.pathname}`, key, athletes ?? []);
+      window.dispatchEvent(new Event('helper-sync-on'));
+    } catch {
+      setLinkMsg('Could not reach the sync server. Check the signal and try again.');
+      return;
+    }
     try {
       if (navigator.share) {
-        await navigator.share({ title: 'Bullpen helper', text: 'Chart bullpen pitches here. Use the player code I give you.', url });
+        await navigator.share({ title: 'Bullpen helper', text: 'Chart bullpen pitches with this link. Tap the pitcher, then tap each call.', url });
         return;
       }
     } catch {
@@ -213,10 +222,11 @@ export function Practice() {
 
       <section className="panel">
         <h2>Helpers</h2>
-        <p className="hint">Another coach can chart a pitcher on their own phone. Text them the helper link and the pitcher's code (shown under his name above). They send the card back as a text; paste it here.</p>
+        <p className="hint">Another coach can chart on their own phone. Send them the helper link: they see first names and last initials only, and their pitches show up here on their own, under Today's cards. Arm check-ins and photos stay on this phone.</p>
+        {teamKey() && <p className="hint">Helper sync is on{lastPull() ? `. Last checked ${new Date(lastPull()!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}.</p>}
         <div className="row">
-          <button className="btn primary" onClick={() => navigate('/practice/import')}>Add a helper's card</button>
-          <button className="btn" onClick={shareHelperLink}>Send the helper link</button>
+          <button className="btn primary" onClick={shareHelperLink}>Send the helper link</button>
+          <button className="btn ghost" onClick={() => navigate('/practice/import')}>Paste a helper's card</button>
         </div>
         {linkMsg && <p className="hint">{linkMsg}</p>}
       </section>

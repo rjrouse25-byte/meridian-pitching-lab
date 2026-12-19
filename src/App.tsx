@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { db } from './db';
+import { pullHelperCards, pushRoster, teamKey } from './lib/sync';
 import { useHashRoute } from './components/common';
 import { Messages } from './pages/Messages';
 import { AthleteForm } from './pages/AthleteForm';
@@ -48,7 +50,7 @@ export function App() {
     return (
       <div className="app helper-app">
         <UpdateBanner />
-        <main><Helper /></main>
+        <main><Helper query={query} /></main>
       </div>
     );
   }
@@ -58,6 +60,7 @@ export function App() {
   return (
     <div className="app">
       <UpdateBanner />
+      <HelperSync />
       <main>{page}</main>
       <nav className="tabs" aria-label="Sections">
         {TABS.map(([path, label]) => (
@@ -82,4 +85,31 @@ function UpdateBanner() {
       <button className="btn small primary" onClick={() => window.location.reload()}>Reload</button>
     </div>
   );
+}
+
+/** On the head coach's phone: pulls helper cards every few seconds while the app is open. */
+function HelperSync() {
+  const [on, setOn] = useState(() => !!teamKey());
+  useEffect(() => {
+    const enable = () => setOn(!!teamKey());
+    window.addEventListener('helper-sync-on', enable);
+    return () => window.removeEventListener('helper-sync-on', enable);
+  }, []);
+  useEffect(() => {
+    if (!on) return;
+    let busy = false;
+    const go = () => {
+      if (busy || document.visibilityState === 'hidden' || !navigator.onLine) return;
+      busy = true;
+      void pushRoster(db).catch(() => undefined)
+        .then(() => pullHelperCards(db)).catch(() => undefined)
+        .finally(() => { busy = false; });
+    };
+    go();
+    const t = setInterval(go, 8000);
+    document.addEventListener('visibilitychange', go);
+    window.addEventListener('online', go);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', go); window.removeEventListener('online', go); };
+  }, [on]);
+  return null;
 }
