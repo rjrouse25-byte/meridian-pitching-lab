@@ -13,7 +13,6 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@supabase/supabase-js": "^2.120.1",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
     "papaparse": "^5.7.1",

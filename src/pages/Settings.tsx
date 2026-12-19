@@ -75,7 +75,7 @@ export function Settings() {
 
       <section className="panel">
         <h2>Player arm plan</h2>
-        <p className="hint">The page players open to get each day&rsquo;s arm care. A player with a login (see the Arm tab) has his answers saved for the coaches; anyone else can still get a plan, with nothing saved.{PLAN_STATUS === 'draft' && ' The exercises are still a draft until the athletic trainer and strength coach approve them, so don\u2019t send it to players yet.'}</p>
+        <p className="hint">A page any player can open: he taps how his arm feels and what kind of day it is, and gets that day&rsquo;s arm care. No login, and it saves nothing.{PLAN_STATUS === 'draft' && ' It is still a draft until the athletic trainer and strength coach approve it, so don\u2019t send it to players yet.'}</p>
         <div className="row">
           <a className="btn" href="./plan.html" target="_blank" rel="noopener">Open the plan page</a>
           <button className="btn" onClick={sharePlan}>{typeof navigator.share === 'function' ? 'Share link' : 'Copy link'}</button>

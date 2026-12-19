@@ -245,15 +245,3 @@ dd { margin: 0; }
 .ex-list li { margin-bottom: 10px; }
 .plan-foot { margin-top: 24px; }
 a.btn { text-decoration: none; }
-
-/* Coach Arm tab */
-.arm-row { padding: 10px 0; border-top: 1px solid var(--line); }
-.arm-row:first-child { border-top: 0; }
-.strip { display: grid; grid-template-columns: repeat(14, 1fr); gap: 3px; margin-top: 6px; }
-.dot { height: 24px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
-.dot.f-good { background: #d9efe2; color: var(--ok); border-color: transparent; }
-.dot.f-tired { background: #fbf0d4; color: #8a6412; border-color: transparent; }
-.dot.f-sore { background: #fbdcc9; color: #9a4310; border-color: transparent; }
-.dot.f-pain { background: var(--miss); color: #fff; border-color: transparent; }
-.flag { color: var(--miss); font-weight: 600; font-size: 14px; margin: 6px 0 0; }
-tr.muted td { color: var(--muted); }
