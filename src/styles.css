@@ -295,3 +295,6 @@ a.btn { text-decoration: none; }
 .mph-box .row { gap: 8px; flex-wrap: nowrap; }
 .mph-box .mph { margin-bottom: 0; }
 .mph-box.after .mph { border-color: var(--maize); border-width: 2px; }
+.stats .tile { font: inherit; color: var(--fg); text-align: left; cursor: pointer; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 2px; }
+.stats .tile strong { font-size: 18px; }
+.stats .tile span { font-size: 13px; color: var(--muted); }

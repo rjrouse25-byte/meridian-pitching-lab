@@ -377,3 +377,56 @@ export function rankChange(ids: readonly string[], progress: ReadonlyMap<string,
     .map(({ athleteId, change }) => ({ athleteId, value: change.diff!, n: change.recentN, change }));
   return rows.sort((a, b) => (which === 'improved' ? b.value - a.value : a.value - b.value));
 }
+
+// ---------------------------------------------------------------------------
+// Overall: velocity and accuracy together, with no invented score.
+// Each pitcher's place on fastball velocity and on zone %, averaged. Ties share the average place.
+
+export interface OverallRow {
+  athleteId: string;
+  veloPlace: number;
+  zonePlace: number;
+  average: number; // (veloPlace + zonePlace) / 2, lower is better
+  velo: number;
+  veloN: number;
+  veloEffort: string;
+  zone: number;
+  zoneN: number;
+}
+
+/** Places 1..n, highest value first; tied values share the mean of their places. */
+export function places(values: ReadonlyMap<string, number>): Map<string, number> {
+  const sorted = [...values.entries()].sort((a, b) => b[1] - a[1]);
+  const out = new Map<string, number>();
+  let i = 0;
+  while (i < sorted.length) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1][1] === sorted[i][1]) j++;
+    const place = (i + 1 + (j + 1)) / 2;
+    for (let k = i; k <= j; k++) out.set(sorted[k][0], place);
+    i = j + 1;
+  }
+  return out;
+}
+
+/** Only pitchers ranked on both lists (a full bullpen of scored pitches and 5 radar fastballs). */
+export function rankOverall(ids: readonly string[], progress: ReadonlyMap<string, PitcherProgress>): OverallRow[] {
+  const velo = new Map(rankBest(ids, progress, 'velo').map((r) => [r.athleteId, r]));
+  const zone = new Map(rankBest(ids, progress, 'zone').map((r) => [r.athleteId, r]));
+  const both = ids.filter((id) => velo.has(id) && zone.has(id));
+  const vp = places(new Map(both.map((id) => [id, velo.get(id)!.value])));
+  const zp = places(new Map(both.map((id) => [id, zone.get(id)!.value])));
+  return both
+    .map((id) => ({
+      athleteId: id,
+      veloPlace: vp.get(id)!,
+      zonePlace: zp.get(id)!,
+      average: (vp.get(id)! + zp.get(id)!) / 2,
+      velo: velo.get(id)!.value,
+      veloN: velo.get(id)!.n,
+      veloEffort: progress.get(id)!.veloEffort,
+      zone: zone.get(id)!.value,
+      zoneN: zone.get(id)!.n,
+    }))
+    .sort((a, b) => a.average - b.average || a.veloPlace - b.veloPlace);
+}

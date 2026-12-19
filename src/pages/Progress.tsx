@@ -14,6 +14,7 @@ import {
   pitcherProgress,
   rankBest,
   rankChange,
+  rankOverall,
   weeklyZone,
   type GroupKey,
   type PitcherProgress,
@@ -56,6 +57,9 @@ export function Progress() {
       breakdown: GROUPS.filter(([k]) => k !== 'all').map(([k, label]) => groupSummary(k, label, data.athletes, data.progress)),
       weeks: weeklyZone(members, data.progress),
       best: rankBest(ids, data.progress, metric),
+      overall: rankOverall(ids, data.progress),
+      hardest: rankBest(ids, data.progress, 'velo')[0] ?? null,
+      accurate: rankBest(ids, data.progress, 'zone')[0] ?? null,
       improved: rankChange(ids, data.progress, metric, 'improved'),
       dropping: rankChange(ids, data.progress, metric, 'dropping'),
     };
@@ -84,6 +88,8 @@ export function Progress() {
         </div>
       ) : (
         <>
+          <Overview derived={derived} byId={byId} progress={data.progress} />
+          <h2>Group numbers</h2>
           <div className="stats">
             <div><strong>{s.zonePct}%</strong><span>Zone % · {s.scored} pitches</span></div>
             <div><strong>{s.targetPct}%</strong><span>Target % · {s.scored} pitches</span></div>
@@ -180,5 +186,71 @@ function RankList({ title, rows, byId, empty }: { title: string; rows: Array<{ i
         </ol>
       )}
     </div>
+  );
+}
+
+const ord = (n: number) => {
+  const r = Number.isInteger(n) ? n : n.toFixed(1);
+  if (!Number.isInteger(n)) return `${r} (tie)`;
+  const s = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th';
+  return `${n}${s}`;
+};
+
+function Overview({ derived, byId, progress }: {
+  derived: { overall: ReturnType<typeof rankOverall>; hardest: ReturnType<typeof rankBest>[number] | null; accurate: ReturnType<typeof rankBest>[number] | null };
+  byId: Map<string, Athlete>;
+  progress: Map<string, PitcherProgress>;
+}) {
+  const { overall, hardest, accurate } = derived;
+  const efforts = new Set(overall.map((r) => r.veloEffort));
+  return (
+    <section className="panel">
+      <h2>Quick look</h2>
+      <div className="stats">
+        <button className="tile" onClick={() => hardest && navigate(`/athlete/${hardest.athleteId}`)} disabled={!hardest}>
+          <span>Hardest thrower</span>
+          {hardest ? (
+            <>
+              <strong>{displayName(byId.get(hardest.athleteId)!)}</strong>
+              <span>{hardest.value} mph average fastball{progress.get(hardest.athleteId)!.topMph !== null && `, top ${progress.get(hardest.athleteId)!.topMph}`} · {hardest.n} radar fastballs{progress.get(hardest.athleteId)!.veloEffort && ` at ${progress.get(hardest.athleteId)!.veloEffort}`}</span>
+            </>
+          ) : <span>Needs 5 radar fastballs</span>}
+        </button>
+        <button className="tile" onClick={() => accurate && navigate(`/athlete/${accurate.athleteId}`)} disabled={!accurate}>
+          <span>Most accurate</span>
+          {accurate ? (
+            <>
+              <strong>{displayName(byId.get(accurate.athleteId)!)}</strong>
+              <span>{accurate.value}% in the zone · {accurate.n} pitches</span>
+            </>
+          ) : <span>Needs one full bullpen</span>}
+        </button>
+      </div>
+      <div className="rank">
+        <h3>Best overall</h3>
+        {overall.length === 0 ? (
+          <p className="hint">Needs pitchers with both radar fastballs and a full bullpen of calls.</p>
+        ) : (
+          <ol className="plist">
+            {overall.map((r, i) => {
+              const a = byId.get(r.athleteId)!;
+              return (
+                <li key={r.athleteId}>
+                  <button className="pick" onClick={() => navigate(`/athlete/${r.athleteId}`)}>
+                    <span className="rank-n">{i + 1}</span>
+                    <Photo athlete={a} size={36} />
+                    <span className="pname">
+                      <strong>{displayName(a)}</strong>
+                      <span className="hint">Velo {ord(r.veloPlace)} ({r.velo} mph, {r.veloN}) · Zone {ord(r.zonePlace)} ({r.zone}%, {r.zoneN})</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        <p className="hint">Overall order is each pitcher's velocity place and zone % place averaged, counting the two equally, from each pitcher's most recent bullpens (up to 3). Early on, one bullpen can move a pitcher several places.{efforts.size > 1 ? ' Not everyone\'s latest radar bullpen was at the same effort, so velocity places are rough.' : ''}</p>
+      </div>
+    </section>
   );
 }
