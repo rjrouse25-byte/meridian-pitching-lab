@@ -14,6 +14,7 @@ import type {
   RetentionTest,
   ReviewLog,
 } from './types';
+import type { DepthChart } from './lib/depth';
 
 export class LabDB extends Dexie {
   athletes!: Table<Athlete, string>;
@@ -29,6 +30,7 @@ export class LabDB extends Dexie {
   sessions!: Table<PitchSession, string>;
   pitches!: Table<PitchRecord, string>;
   otherThrows!: Table<OtherThrows, number>;
+  depth!: Table<DepthChart, string>;
 
   constructor(name = 'meridian-pitching-lab') {
     super(name);
@@ -49,6 +51,10 @@ export class LabDB extends Dexie {
       sessions: 'id, athleteId, date, groupId',
       pitches: 'id, sessionId, athleteId, date',
       otherThrows: '++id, athleteId, date',
+    });
+    // Version 3 only adds the projected depth chart.
+    this.version(3).stores({
+      depth: 'id',
     });
   }
 }

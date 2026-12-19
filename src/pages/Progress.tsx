@@ -75,7 +75,7 @@ export function Progress() {
 
   return (
     <div>
-      <header className="page-head"><h1>Staff stats</h1></header>
+      <header className="page-head"><h1>Staff stats</h1><button className="btn small" onClick={() => navigate('/depth')}>Depth chart</button></header>
       <div className="chips">
         {derived.groups.map(([k, label]) => (
           <button key={k} className={`chip ${group === k ? 'on' : ''}`} onClick={() => setGroup(k)}>{label}</button>

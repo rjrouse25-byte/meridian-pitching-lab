@@ -3,6 +3,7 @@ import { db } from './db';
 import { pullHelperCards, pushRoster, teamKey } from './lib/sync';
 import { useHashRoute } from './components/common';
 import { Messages } from './pages/Messages';
+import { DepthChart } from './pages/DepthChart';
 import { AthleteForm } from './pages/AthleteForm';
 import { Intake } from './pages/Intake';
 import { CardView } from './pages/CardView';
@@ -44,6 +45,7 @@ export function App() {
   else if (path === '/practice/print') page = <PrintCards groupId={param('group')} />;
   else if (path.startsWith('/practice')) page = <Practice />;
   else if (path === '/chart') page = <Chart key={query} pick={param('p')} />;
+  else if (path === '/depth') page = <DepthChart />;
   else if (path.startsWith('/progress')) page = <Progress />;
   else if (athleteMatch) page = <AthleteForm key={athleteMatch[1]} id={decodeURIComponent(athleteMatch[1])} />;
   else if (route.startsWith('/train')) page = <Trainer />;
@@ -61,7 +63,7 @@ export function App() {
     );
   }
 
-  const active = athleteMatch ? '/roster' : TABS.find(([p]) => route.startsWith(p))?.[0] ?? '/roster';
+  const active = athleteMatch ? '/roster' : path === '/depth' ? '/progress' : TABS.find(([p]) => route.startsWith(p))?.[0] ?? '/roster';
 
   return (
     <div className="app">
