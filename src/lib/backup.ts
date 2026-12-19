@@ -2,7 +2,8 @@ import type { LabDB } from '../db';
 import type { Athlete } from '../types';
 
 const FORMAT = 'meridian-pitching-lab-backup';
-const VERSION = 1;
+// Version 2 adds practice records. Version 1 backups still restore; their practice tables start empty.
+const VERSION = 2;
 
 async function blobToDataUrl(b: Blob | null): Promise<string | null> {
   if (!b) return null;
@@ -41,6 +42,12 @@ export async function exportAll(db: LabDB): Promise<string> {
     retention: await db.retention.toArray(),
     intakes: await db.intakes.toArray(),
     health: await db.health.toArray(),
+    plans: await db.plans.toArray(),
+    checkins: await db.checkins.toArray(),
+    concerns: await db.concerns.toArray(),
+    sessions: await db.sessions.toArray(),
+    pitches: await db.pitches.toArray(),
+    otherThrows: await db.otherThrows.toArray(),
   };
   return JSON.stringify(data);
 }
@@ -55,7 +62,7 @@ export async function importAll(db: LabDB, json: string): Promise<{ athletes: nu
     photo: dataUrlToBlob(a.photo as unknown as string | null),
     pronunciationAudio: dataUrlToBlob(a.pronunciationAudio as unknown as string | null),
   }));
-  await db.transaction('rw', [db.athletes, db.memory, db.reviews, db.confusions, db.retention, db.intakes, db.health], async () => {
+  await db.transaction('rw', tables(db), async () => {
     await clearAll(db);
     await db.athletes.bulkAdd(athletes);
     await db.memory.bulkAdd(data.memory ?? []);
@@ -64,26 +71,35 @@ export async function importAll(db: LabDB, json: string): Promise<{ athletes: nu
     await db.retention.bulkAdd(data.retention ?? []);
     await db.intakes.bulkAdd(data.intakes ?? []);
     await db.health.bulkAdd(data.health ?? []);
+    await db.plans.bulkAdd(data.plans ?? []);
+    await db.checkins.bulkAdd(data.checkins ?? []);
+    await db.concerns.bulkAdd(data.concerns ?? []);
+    await db.sessions.bulkAdd(data.sessions ?? []);
+    await db.pitches.bulkAdd(data.pitches ?? []);
+    await db.otherThrows.bulkAdd(data.otherThrows ?? []);
   });
   return { athletes: athletes.length };
 }
 
+function tables(db: LabDB) {
+  return [db.athletes, db.memory, db.reviews, db.confusions, db.retention, db.intakes, db.health,
+    db.plans, db.checkins, db.concerns, db.sessions, db.pitches, db.otherThrows];
+}
+
 export async function clearAll(db: LabDB): Promise<void> {
-  await Promise.all([
-    db.athletes.clear(),
-    db.memory.clear(),
-    db.reviews.clear(),
-    db.confusions.clear(),
-    db.retention.clear(),
-    db.intakes.clear(),
-    db.health.clear(),
-  ]);
+  await Promise.all(tables(db).map((t) => t.clear()));
 }
 
 /** Removes one athlete and everything linked to them. */
 export async function deleteAthlete(db: LabDB, id: string): Promise<void> {
-  await db.transaction('rw', [db.athletes, db.memory, db.reviews, db.confusions, db.intakes, db.health], async () => {
+  await db.transaction('rw', tables(db), async () => {
     await db.athletes.delete(id);
+    await db.plans.delete(id);
+    await db.checkins.where('athleteId').equals(id).delete();
+    await db.concerns.where('athleteId').equals(id).delete();
+    await db.sessions.where('athleteId').equals(id).delete();
+    await db.pitches.where('athleteId').equals(id).delete();
+    await db.otherThrows.where('athleteId').equals(id).delete();
     await db.memory.where('athleteId').equals(id).delete();
     await db.reviews.where('athleteId').equals(id).delete();
     await db.confusions.where('a').equals(id).delete();

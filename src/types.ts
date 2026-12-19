@@ -107,3 +107,112 @@ export interface HealthRecord {
   athleteId: string | null;
   answers: Record<string, string>;
 }
+
+// ---------------------------------------------------------------------------
+// Practice: bullpen tracking (added in database version 2, keyed to existing athlete ids).
+
+export type Call = 'T' | 'Z' | 'O' | '?';
+
+export interface SessionSetup {
+  rubber: string; // where on the rubber the pitcher usually stands
+  start: string; // stretch or windup
+  surface: string; // mound or flat ground
+  distance: string; // feet, as text so a blank stays blank
+  effort: string;
+}
+
+/** The coach-approved individual plan. A blank ceiling means no live throwing. */
+export interface PitchPlan {
+  athleteId: string;
+  ceiling: number | null; // approved upper limit of bullpen pitches for a day
+  pitches: string[]; // pitches the athlete already throws
+  setup: SessionSetup; // usual setup, pre-fills each card
+  note: string;
+  approvedAt: string | null;
+  updatedAt: string;
+}
+
+export type ArmFeel = 'good' | 'tired' | 'sore' | 'pain' | '';
+export type LastResponse = 'normal' | 'sore' | 'pain' | 'none' | '';
+export type RecentWork = 'none' | 'light' | 'hard' | '';
+export type RestAnswer = 'enough' | 'short' | '';
+export type Restriction = 'none' | 'yes' | '';
+
+/** A private arrival conversation. Kept apart from anything used to rank players. */
+export interface CheckIn {
+  id?: number;
+  athleteId: string;
+  date: string; // Boise calendar date, YYYY-MM-DD
+  at: string;
+  armFeel: ArmFeel; // '' means unknown
+  restriction: Restriction;
+  lastResponse: LastResponse;
+  recentWork: RecentWork;
+  pitchesElsewhereToday: number | null; // counts toward today's ceiling
+  rest: RestAnswer;
+  planReviewed: boolean;
+  coachReviewed: boolean; // coach looked at the open items and chose to follow the plan
+  note: string;
+}
+
+export type ConcernKind = 'pain' | 'restriction' | 'stop' | 'sore' | 'tired' | 'other';
+
+/** A reported concern. Blocking concerns stop all live throwing until the school's return process is recorded. */
+export interface Concern {
+  id?: number;
+  athleteId: string;
+  date: string;
+  at: string;
+  kind: ConcernKind;
+  blocking: boolean;
+  note: string;
+  sessionId: string | null;
+  followUpDate: string; // next Boise day
+  followUpDoneAt: string | null;
+  followUpNote: string;
+  resolvedAt: string | null;
+  resolvedNote: string; // who cleared the athlete and through what process
+}
+
+export interface PitchSession {
+  id: string;
+  athleteId: string;
+  date: string; // Boise calendar date
+  groupId: string | null;
+  lane: number; // 1 to 3, 0 for a paper-only record
+  radar: boolean;
+  setup: SessionSetup;
+  planned: string[]; // 20 slots, '' when nothing is planned
+  status: 'open' | 'finished';
+  stopped: boolean; // ended through Stop and report
+  source: 'live' | 'paper' | 'mixed';
+  note: string;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
+export interface PitchRecord {
+  id: string; // `${sessionId}:${seq}` so a pitch number can exist once per card
+  sessionId: string;
+  athleteId: string;
+  date: string;
+  seq: number; // 1 to 20
+  pitchType: string; // '' means unknown
+  call: Call;
+  mph: number | null; // measured by radar, or null
+  source: 'live' | 'paper';
+  at: string;
+}
+
+export type OtherKind = 'catch' | 'warmup' | 'other';
+
+/** Catch play, warm-up and other throws, recorded once, separate from bullpen pitches. */
+export interface OtherThrows {
+  id?: number;
+  athleteId: string;
+  date: string;
+  kind: OtherKind;
+  count: number;
+  note: string;
+  at: string;
+}

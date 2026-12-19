@@ -82,6 +82,11 @@ export function Settings() {
         </div>
       </section>
 
+      <section className="panel">
+        <h2>App version</h2>
+        <p className="hint">Version {typeof __BUILD__ === 'string' ? __BUILD__ : 'development'} (UTC). Once loaded online, the app opens with no signal.</p>
+      </section>
+
       <section className="panel danger-zone">
         <h2>Delete everything</h2>
         <p className="hint">Removes all {count ?? 0} athletes, photos, memory progress and throwing histories from this device. Type DELETE to confirm.</p>

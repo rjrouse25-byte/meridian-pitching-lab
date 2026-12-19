@@ -165,3 +165,71 @@ describe('backup', () => {
     await expect(importAll(db, '{"format":"other"}')).rejects.toThrow('not a Meridian Pitching Lab backup');
   });
 });
+
+describe('practice bullpen', () => {
+  it('runs a two-lane group: plan, check-in, charting, lane switch, undo and finish', async () => {
+    await seedFictional(db);
+    render(<App />);
+    await go('/practice');
+    const user = userEvent.setup();
+    const rowFor = async (name: string) => (await screen.findByRole('button', { name: new RegExp(`Add ${name}`) })).closest('li') as HTMLElement;
+
+    for (const name of ['Mason Brooks', 'Jack Thornton']) {
+      const li = await rowFor(name);
+      await user.click(within(li).getByRole('button', { name: 'Plan' }));
+      await user.type(within(li).getByLabelText('Approved pitch ceiling for a day'), '12');
+      await user.click(within(li).getByRole('button', { name: 'Fastball' }));
+      await user.click(within(li).getByRole('button', { name: 'Approve plan' }));
+      await user.click(within(li).getByRole('button', { name: 'Check in' }));
+      await user.click(within(li).getByRole('button', { name: 'Good' }));
+      await user.click(within(li).getByRole('button', { name: 'No restriction' }));
+      await user.click(within(li).getByRole('button', { name: 'Felt normal' }));
+      await user.click(within(li).getByRole('button', { name: 'Nothing else' }));
+      await user.type(within(li).getByLabelText('Pitches already thrown today somewhere else'), '0');
+      await user.click(within(li).getByRole('button', { name: 'Rested per plan' }));
+      await user.click(within(li).getByLabelText("Reviewed today's approved plan with him"));
+      await user.click(within(li).getByRole('button', { name: 'Save check-in' }));
+      await waitFor(() => expect(within(li).getByText('Ready')).toBeTruthy());
+    }
+    await user.click(screen.getByRole('button', { name: /Add Mason Brooks/ }));
+    await user.click(screen.getByRole('button', { name: /Add Jack Thornton/ }));
+    await user.click(screen.getByRole('button', { name: 'Start group of 2' }));
+
+    // Lane 1 has the radar.
+    const mph = await screen.findByLabelText('Radar mph for this pitch');
+    await user.type(mph, '74');
+    await user.click(screen.getByRole('button', { name: 'T Target' }));
+    expect((await screen.findByRole('status')).textContent).toContain('Saved #1');
+    expect((screen.getByLabelText('Radar mph for this pitch') as HTMLInputElement).value).toBe('');
+    await user.click(screen.getByRole('button', { name: 'Z Zone only' }));
+    await screen.findByText(/Saved #2/);
+    expect((await screen.findAllByText('2 / 12')).length).toBe(1);
+
+    // Switch to lane 2: no radar field, its own count.
+    await user.click(screen.getByRole('tab', { name: /Jack/ }));
+    expect(screen.queryByLabelText('Radar mph for this pitch')).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'O Outside' }));
+    await screen.findByText(/Saved #1/);
+    await user.click(await screen.findByRole('button', { name: 'Undo last' }));
+    await screen.findByText('Removed pitch 1.');
+
+    // Back to lane 1: still 2 pitches, then finish.
+    await user.click(screen.getByRole('tab', { name: /Mason/ }));
+    await user.click(await screen.findByRole('button', { name: 'Finish card at 2' }));
+    expect(await screen.findByText('Card finished · 2 pitches')).toBeTruthy();
+    expect((await screen.findAllByText('1 / 2 (50.0%)')).length).toBeGreaterThan(0);
+    expect(screen.getByText(/74.0 mean · 74 peak · n=1/)).toBeTruthy();
+  });
+
+  it('keeps live entry off without a check-in and shows Stop & report', async () => {
+    await seedFictional(db);
+    render(<App />);
+    await go('/practice');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Add Mason Brooks/ }));
+    await user.click(screen.getByRole('button', { name: 'Start group of 1' }));
+    expect(await screen.findByText('Live entry is off.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'T Target' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Stop & report' })).toBeTruthy();
+  });
+});

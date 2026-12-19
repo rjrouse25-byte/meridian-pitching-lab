@@ -1,7 +1,13 @@
 import Dexie, { type Table } from 'dexie';
 import type {
   Athlete,
+  CheckIn,
+  Concern,
   Confusion,
+  OtherThrows,
+  PitchPlan,
+  PitchRecord,
+  PitchSession,
   HealthRecord,
   IntakeRecord,
   MemoryCard,
@@ -17,6 +23,12 @@ export class LabDB extends Dexie {
   retention!: Table<RetentionTest, number>;
   intakes!: Table<IntakeRecord, number>;
   health!: Table<HealthRecord, number>;
+  plans!: Table<PitchPlan, string>;
+  checkins!: Table<CheckIn, number>;
+  concerns!: Table<Concern, number>;
+  sessions!: Table<PitchSession, string>;
+  pitches!: Table<PitchRecord, string>;
+  otherThrows!: Table<OtherThrows, number>;
 
   constructor(name = 'meridian-pitching-lab') {
     super(name);
@@ -28,6 +40,15 @@ export class LabDB extends Dexie {
       retention: '++id, at',
       intakes: '++id, athleteId, importedAt, &fingerprint',
       health: '++id, athleteId, intakeId',
+    });
+    // Version 2 only adds tables. Everything from version 1 stays exactly as it was.
+    this.version(2).stores({
+      plans: 'athleteId',
+      checkins: '++id, athleteId, date',
+      concerns: '++id, athleteId, date',
+      sessions: 'id, athleteId, date, groupId',
+      pitches: 'id, sessionId, athleteId, date',
+      otherThrows: '++id, athleteId, date',
     });
   }
 }
