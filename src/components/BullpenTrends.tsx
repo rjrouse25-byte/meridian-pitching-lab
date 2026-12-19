@@ -77,24 +77,24 @@ export function BullpenTrends({ athleteId }: { athleteId: string }) {
         </>
       )}
 
-      <div className="session-top"><h3 className="trend-h">Accuracy</h3><TrendPill c={data.zone} /></div>
+      <div className="session-top"><h3 className="trend-h">Accuracy</h3><TrendPill c={data.target} /></div>
       {acc.length === 0 ? (
         <p className="hint">No scored pitches yet.</p>
       ) : (
         <>
           <Spark
-            label="Zone and target percent by bullpen"
+            label="Target and zone percent by bullpen"
             unit="%"
             min={0}
             max={100}
             x={acc.map((p) => p.date)}
             series={[
-              { name: 'Zone', values: acc.map((p) => pct(p.zone, p.scored)) },
-              { name: 'Target', values: acc.map((p) => pct(p.targets, p.scored)), dashed: true },
+              { name: 'Target', values: acc.map((p) => pct(p.targets, p.scored)) },
+              { name: 'Zone', values: acc.map((p) => pct(p.zone, p.scored)), dashed: true },
             ]}
-            notes={acc.map((p) => `zone ${p.zone} of ${p.scored}, target ${p.targets} of ${p.scored}`)}
+            notes={acc.map((p) => `target ${p.targets} of ${p.scored}, zone ${p.zone} of ${p.scored}`)}
           />
-          <p className="hint">{changeWords(data.zone, '%', 'pitches')} Up or Down shows only when the change is bigger than a normal day-to-day swing.</p>
+          <p className="hint">Target: {changeWords(data.target, '%', 'pitches')} Up or Down shows only when the change is bigger than a normal day-to-day swing.</p>
         </>
       )}
     </div>

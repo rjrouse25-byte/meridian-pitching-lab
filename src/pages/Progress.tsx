@@ -46,7 +46,7 @@ function useProgress() {
 export function Progress() {
   const data = useProgress();
   const [group, setGroup] = useState<GroupKey>('all');
-  const [metric, setMetric] = useState<RankMetric>('zone');
+  const [metric, setMetric] = useState<RankMetric>('target');
   const derived = useMemo(() => {
     if (!data) return null;
     const members = data.athletes.filter((a) => inGroup(a, group));
@@ -59,7 +59,7 @@ export function Progress() {
       best: rankBest(ids, data.progress, metric),
       overall: rankOverall(ids, data.progress),
       hardest: rankBest(ids, data.progress, 'velo')[0] ?? null,
-      accurate: rankBest(ids, data.progress, 'zone')[0] ?? null,
+      accurate: rankBest(ids, data.progress, 'target')[0] ?? null,
       improved: rankChange(ids, data.progress, metric, 'improved'),
       dropping: rankChange(ids, data.progress, metric, 'dropping'),
     };
@@ -91,19 +91,19 @@ export function Progress() {
           <Overview derived={derived} byId={byId} progress={data.progress} />
           <h2>Group numbers</h2>
           <div className="stats">
-            <div><strong>{s.zonePct}%</strong><span>Zone % · {s.scored} pitches</span></div>
             <div><strong>{s.targetPct}%</strong><span>Target % · {s.scored} pitches</span></div>
+            <div><strong>{s.zonePct}%</strong><span>Zone % · {s.scored} pitches</span></div>
             <div><strong>{s.fbZonePct ?? '–'}{s.fbZonePct !== null && '%'}</strong><span>Fastball zone % · {s.fbScored} fastballs</span></div>
             <div><strong>{s.fbMph ?? '–'}{s.fbMph !== null && ' mph'}</strong><span>Top fastball · average of {s.fbMphPitchers} pitcher{s.fbMphPitchers === 1 ? '' : 's'}' tops</span></div>
           </div>
           <p className="hint">
-            {s.withBullpens} of {s.pitchers} pitchers have charted bullpens ({s.bullpens} total). Zone % lately against their own earlier bullpens: {s.improving} up, {s.steady} steady, {s.dropping} down, {s.tooEarly} too early to tell.
+            {s.withBullpens} of {s.pitchers} pitchers have charted bullpens ({s.bullpens} total). Target % lately against their own earlier bullpens: {s.improving} up, {s.steady} steady, {s.dropping} down, {s.tooEarly} too early to tell.
           </p>
 
           {derived.weeks.length > 0 && (
             <section className="panel">
-              <h2>Zone % by week</h2>
-              <Spark label="Group zone percent by week" unit="%" min={0} max={100} x={derived.weeks.map((w) => w.week)} series={[{ name: 'Zone', values: derived.weeks.map((w) => w.zonePct) }]} notes={derived.weeks.map((w) => `week of ${prettyDate(w.week)}: ${w.zonePct}% of ${w.scored} pitches, ${w.pitchers} pitcher${w.pitchers === 1 ? '' : 's'}`)} />
+              <h2>Target % by week</h2>
+              <Spark label="Group target and zone percent by week" unit="%" min={0} max={100} x={derived.weeks.map((w) => w.week)} series={[{ name: 'Target', values: derived.weeks.map((w) => w.targetPct) }, { name: 'Zone', values: derived.weeks.map((w) => w.zonePct), dashed: true }]} notes={derived.weeks.map((w) => `week of ${prettyDate(w.week)}: target ${w.targetPct}%, zone ${w.zonePct}% of ${w.scored} pitches, ${w.pitchers} pitcher${w.pitchers === 1 ? '' : 's'}`)} />
               <p className="hint">Which pitchers threw changes week to week, so a dip can be who threw, not a staff slump.</p>
             </section>
           )}
@@ -127,12 +127,12 @@ export function Progress() {
       <section className="panel">
         <h2>By team and grade</h2>
         <table className="table">
-          <thead><tr><th>Group</th><th className="right">Zone %</th><th className="right">FB mph</th><th className="right">Up / steady / down</th></tr></thead>
+          <thead><tr><th>Group</th><th className="right">Target %</th><th className="right">FB mph</th><th className="right">Up / steady / down</th></tr></thead>
           <tbody>
             {derived.breakdown.map((g) => (
               <tr key={g.key}>
                 <td><button className="linklike" onClick={() => setGroup(g.key)}>{g.label}</button><br /><span className="hint">{g.withBullpens} of {g.pitchers} pitchers · {g.scored} pitches</span></td>
-                <td className="right">{g.zonePct ?? '–'}{g.zonePct !== null && '%'}</td>
+                <td className="right">{g.targetPct ?? '–'}{g.targetPct !== null && '%'}</td>
                 <td className="right">{g.fbMph ?? '–'}</td>
                 <td className="right">{g.withBullpens ? `${g.improving} / ${g.steady} / ${g.dropping}` : '–'}</td>
               </tr>
@@ -149,14 +149,14 @@ export function Progress() {
             return (
               <li key={a.id}>
                 <button className="linkrow" onClick={() => navigate(`/athlete/${a.id}`)}>
-                  <span>{displayName(a)}<br /><span className="hint">{p.bullpens} bullpen{p.bullpens === 1 ? '' : 's'}{p.zone.recent !== null ? ` · zone ${p.zone.recent}%` : ''}{p.velo.recent !== null ? ` · ${p.velo.recent} mph top` : ''}</span></span>
-                  <TrendPill c={p.zone} />
+                  <span>{displayName(a)}<br /><span className="hint">{p.bullpens} bullpen{p.bullpens === 1 ? '' : 's'}{p.target.recent !== null ? ` · target ${p.target.recent}%` : ''}{p.velo.recent !== null ? ` · ${p.velo.recent} mph top` : ''}</span></span>
+                  <TrendPill c={p.target} />
                 </button>
               </li>
             );
           })}
         </ul>
-        <p className="hint">The pill is zone % lately against his own earlier bullpens. Tap a pitcher to open his page with his charts over time.</p>
+        <p className="hint">The pill is target % lately against his own earlier bullpens. Tap a pitcher to open his page with his charts over time.</p>
       </section>
     </div>
   );
@@ -222,7 +222,7 @@ function Overview({ derived, byId, progress }: {
           {accurate ? (
             <>
               <strong>{displayName(byId.get(accurate.athleteId)!)}</strong>
-              <span>{accurate.value}% in the zone · {accurate.n} pitches</span>
+              <span>{accurate.value}% on target · {Math.round((accurate.value / 100) * accurate.n)} of {accurate.n} pitches{progress.get(accurate.athleteId)!.zone.recent !== null && ` · zone ${progress.get(accurate.athleteId)!.zone.recent}%`}</span>
             </>
           ) : <span>Needs one full bullpen</span>}
         </button>
@@ -242,7 +242,7 @@ function Overview({ derived, byId, progress }: {
                     <Photo athlete={a} size={36} />
                     <span className="pname">
                       <strong>{displayName(a)}</strong>
-                      <span className="hint">Top velo {ord(r.veloPlace)} ({r.velo} mph{progress.get(r.athleteId)!.topCheck.check ? ', check' : ''}) · Zone {ord(r.zonePlace)} ({r.zone}% of {r.zoneN})</span>
+                      <span className="hint">Top velo {ord(r.veloPlace)} ({r.velo} mph{progress.get(r.athleteId)!.topCheck.check ? ', check' : ''}) · Target {ord(r.targetPlace)} ({Math.round((r.target / 100) * r.targetN)} of {r.targetN}, {r.target}%)</span>
                     </span>
                   </button>
                 </li>
@@ -250,7 +250,7 @@ function Overview({ derived, byId, progress }: {
             })}
           </ol>
         )}
-        <p className="hint">Overall order is each pitcher's top fastball place and zone % place averaged, counting the two equally, from each pitcher's most recent bullpens (up to 3). Early on, one bullpen can move a pitcher several places.{efforts.size > 1 ? ' Not everyone\'s latest radar bullpen was at the same effort, so velocity places are rough.' : ''}</p>
+        <p className="hint">Overall order is each pitcher's top fastball place and target % place averaged, counting the two equally, from each pitcher's most recent bullpens (up to 3). Target counts are small (a few per bullpen), so early on one bullpen can move a pitcher several places.{efforts.size > 1 ? ' Not everyone\'s latest radar bullpen was at the same effort, so velocity places are rough.' : ''}</p>
       </div>
     </section>
   );
