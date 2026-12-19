@@ -36,6 +36,16 @@ describe('helper cards', () => {
     expect(() => decodeCards(encodeCard(c).replace('2|-|?|-', '2|-|X|-'))).toThrow();
   });
 
+  it('keeps windup or stretch on every pitch, and reads older cards without it', () => {
+    const c: HelperCard = { id: 'w1', code: 'P-ABC', date: '2026-12-19', effort: '', start: 'Both', rubber: '', limit: 20, stopped: false, note: '',
+      pitches: [{ seq: 1, type: 'Fastball', call: 'T', mph: null, start: 'Windup' }, { seq: 2, type: '', call: 'Z', mph: null, start: 'Stretch' }] };
+    const [back] = decodeCards(encodeCard(c));
+    expect(back.pitches.map((p) => p.start)).toEqual(['Windup', 'Stretch']);
+    expect(toRecords(back, 'a').pitches.map((p) => p.start)).toEqual(['Windup', 'Stretch']);
+    const old = decodeCards(encodeCard(c).replace('1|Fastball|T|-|Windup', '1|Fastball|T|-'));
+    expect(old[0].pitches[0].start).toBeUndefined();
+  });
+
   it('imports once by code: pasting twice does not double count', async () => {
     const athletes = await db.athletes.toArray();
     const id = findByCode(card().code, athletes)!;
@@ -67,13 +77,14 @@ describe('helper cards', () => {
     await user.click(screen.getByRole('button', { name: 'Start charting' }));
     await user.type(screen.getByLabelText('Radar mph for this pitch'), '70');
     await user.click(screen.getByRole('button', { name: 'T Target' }));
+    await user.click(screen.getByRole('button', { name: 'Stretch' }));
     await user.click(screen.getByRole('button', { name: 'O Out' }));
-    expect(screen.getByText(/Saved #2/)).toBeTruthy();
+    expect(screen.getByText(/Saved #2 · Stretch/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Undo last' }));
     await user.click(screen.getByRole('button', { name: 'Finish at 1 and send' }));
     const saved = loadCards();
     expect(saved[0].code).toBe('P-RCB');
-    expect(saved[0].pitches).toEqual([{ seq: 1, type: 'Fastball', call: 'T', mph: 70 }]);
+    expect(saved[0].pitches).toEqual([{ seq: 1, type: 'Fastball', call: 'T', mph: 70, start: 'Windup' }]);
     expect(saved[0].done).toBe(true);
     expect(screen.getByRole('button', { name: 'Send to coach' })).toBeTruthy();
   });

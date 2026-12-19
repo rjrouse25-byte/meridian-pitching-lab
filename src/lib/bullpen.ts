@@ -288,7 +288,7 @@ export async function newPaperSession(db: LabDB, athleteId: string, date: string
 }
 
 /** Live entry. Checks the same rules as the screen inside one transaction, so a double tap cannot save twice. */
-export async function recordPitch(db: LabDB, sessionId: string, input: { pitchType: string; call: Call; mph: number | null }): Promise<PitchRecord> {
+export async function recordPitch(db: LabDB, sessionId: string, input: { pitchType: string; call: Call; mph: number | null; start?: string }): Promise<PitchRecord> {
   if (!CALLS.includes(input.call)) throw new Error('Unknown location call');
   if (!validMph(input.mph)) throw new Error('Check the mph reading.');
   return db.transaction('rw', ALL(db), async () => {
@@ -305,7 +305,7 @@ export async function recordPitch(db: LabDB, sessionId: string, input: { pitchTy
     if (seq > BOX_LIMIT) throw new Error('This card is full.');
     const rec: PitchRecord = {
       id: `${sessionId}:${seq}`, sessionId, athleteId: s.athleteId, date: s.date, seq, pitchType: input.pitchType, call: input.call,
-      mph: input.mph, source: 'live', at: now(),
+      mph: input.mph, ...(input.start ? { start: input.start } : {}), source: 'live', at: now(),
     };
     await db.pitches.add(rec);
     return rec;

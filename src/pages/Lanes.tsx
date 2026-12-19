@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { db, displayName } from '../db';
 import { Photo, navigate } from '../components/common';
-import { CallButtons, CheckInForm, PitchGrid, ScoringKey, SetupFields, SummaryTable, setupLine } from '../components/practice';
+import { CallButtons, CheckInForm, MotionSwitch, PitchGrid, ScoringKey, SetupFields, SummaryTable, firstMotion, setupLine } from '../components/practice';
 import {
   BOX_LIMIT,
   CALL_LABEL,
@@ -38,6 +38,7 @@ export function progress(l: Lane): string {
 
 const laneKey = (g: string) => `practice.lane.${g}`;
 const typeKey = (s: string) => `practice.type.${s}`;
+const motionKey = (s: string) => `practice.motion.${s}`;
 
 export function Lanes({ groupId }: { groupId: string }) {
   const lanes = useLiveQuery(async () => {
@@ -90,6 +91,11 @@ function LaneView({ lane }: { lane: Lane }) {
   const nextSeq = rows.reduce((m, r) => Math.max(m, r.seq), 0) + 1;
   const plannedNext = s.planned[nextSeq - 1] ?? '';
   const [type, setTypeState] = useState<string>(() => localStorage.getItem(typeKey(s.id)) ?? (plannedNext || choices[0] || ''));
+  const [motion, setMotionState] = useState<string>(() => localStorage.getItem(motionKey(s.id)) ?? firstMotion(s.setup.start, rows[rows.length - 1]?.start));
+  const setMotion = (m: string) => {
+    setMotionState(m);
+    localStorage.setItem(motionKey(s.id), m);
+  };
   const [mph, setMph] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -121,7 +127,7 @@ function LaneView({ lane }: { lane: Lane }) {
     setMsg('');
     try {
       const m = mph.trim() === '' ? null : Number(mph);
-      const rec = await recordPitch(db, s.id, { pitchType: type, call, mph: m });
+      const rec = await recordPitch(db, s.id, { pitchType: type, call, mph: m, start: motion });
       setLast(rec);
       setMph('');
     } catch (e) {
@@ -192,6 +198,7 @@ function LaneView({ lane }: { lane: Lane }) {
               <span className="next-n">{rows.length >= BOX_LIMIT ? 'Card complete' : `Ceiling reached: ${rows.length} on this card`}</span>
             )}
           </div>
+          <MotionSwitch value={motion} onChange={setMotion} />
           <div className="chips types" role="group" aria-label="Pitch type">
             {choices.map((t) => (
               <button key={t} type="button" className={`chip ${type === t ? 'on' : ''}`} aria-pressed={type === t} onClick={() => setType(t)}>{t}</button>
@@ -210,7 +217,7 @@ function LaneView({ lane }: { lane: Lane }) {
       {(last || msg) && (
         <div className="saved" role="status">
           {last ? (
-            <span>Saved #{last.seq} · {last.pitchType || 'Unknown type'} · {CALL_LABEL[last.call]}{last.mph ? ` · ${last.mph} mph` : ''}</span>
+            <span>Saved #{last.seq} · {last.start ? `${last.start} · ` : ''}{last.pitchType || 'Unknown type'} · {CALL_LABEL[last.call]}{last.mph ? ` · ${last.mph} mph` : ''}</span>
           ) : (
             <span>{msg}</span>
           )}
