@@ -44,6 +44,10 @@ export const EX: Record<string, Exercise> = {
   stretchAgain: { id: 'stretchAgain', name: 'Back-of-shoulder stretch and open books', how: 'Same as the warm-up.' },
   sideLyingEr: { id: 'sideLyingEr', name: 'Side-lying external rotation', how: 'Light dumbbell, elbow tucked at your side.' },
   proneYT: { id: 'proneYT', name: 'Prone Y and T raises', how: 'Face down, light dumbbells.' },
+  d2Diagonal: { id: 'd2Diagonal', name: 'Band diagonal pull-ups', how: 'Band under the opposite foot. Pull up and out across your body like drawing a sword, thumb ending up.', band: true },
+  scaption: { id: 'scaption', name: 'Scaption raises', how: 'Light dumbbells, thumbs up, raise to shoulder height slightly in front of your body.' },
+  proneRowEr: { id: 'proneRowEr', name: 'Prone row into rotation', how: 'Face down, row the dumbbell up, then rotate it forward until your forearm points ahead. Lower slowly.' },
+  elbowCurlPress: { id: 'elbowCurlPress', name: 'Biceps curls and triceps extensions', how: 'Light dumbbells, slow on the way down.' },
   forearmGrip: { id: 'forearmGrip', name: 'Forearm work for the elbow', how: 'Light dumbbell wrist curls, then slow forearm turns palm up and palm down holding a light hammer near the head. Plus grip squeezes.' },
   lowerCore: { id: 'lowerCore', name: 'Lower body and core', how: 'Your normal lifting plan.' },
 };
@@ -95,7 +99,8 @@ export const PLANS_BY_FEEL: Record<Exclude<Feel, 'pain'>, Record<DayKind, Plan>>
       say: ['This warm-up counts as one of your three arm care days this week.'],
       blocks: [
         { title: 'Before lifting', note: 'About 15 minutes. The band series builds strength on lifting days.', items: armWarmup },
-        { title: 'Lift', items: [EX.sideLyingEr, EX.proneYT, EX.forearmGrip, EX.lowerCore] },
+        { title: 'Arm strength', note: 'Light weights, slow and controlled. Stop any exercise that hurts.', items: [EX.d2Diagonal, EX.sideLyingEr, EX.proneYT, EX.scaption, EX.proneRowEr, EX.elbowCurlPress, EX.forearmGrip] },
+        { title: 'Lift', items: [EX.lowerCore] },
       ],
     },
     off: {
