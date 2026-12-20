@@ -15,6 +15,7 @@ import { Helper } from './pages/Helper';
 import { ImportHelper } from './pages/ImportHelper';
 import { PrintCards } from './pages/PrintCards';
 import { Progress } from './pages/Progress';
+import { Readiness, ReadinessDetail } from './pages/Readiness';
 import { Roster } from './pages/Roster';
 import { Settings } from './pages/Settings';
 import { Trainer } from './pages/Trainer';
@@ -45,6 +46,8 @@ export function App() {
   else if (path === '/practice/import') page = <ImportHelper />;
   else if (path === '/practice/print') page = <PrintCards groupId={param('group')} />;
   else if (path.startsWith('/practice')) page = <Practice />;
+  else if (path === '/readiness') page = <Readiness />;
+  else if (path.startsWith('/readiness/')) page = <ReadinessDetail key={path} id={decodeURIComponent(path.slice('/readiness/'.length))} />;
   else if (path === '/chart') page = <Chart key={query} pick={param('p')} />;
   else if (path === '/depth') page = <DepthChart />;
   else if (path.startsWith('/progress')) page = <Progress />;

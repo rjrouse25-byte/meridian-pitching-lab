@@ -75,6 +75,7 @@ export function AthleteForm({ id }: { id: string }) {
       </header>
       {a.fictional && <p className="tag">Fictional practice player</p>}
       {!isNew && <BullpenHistory athleteId={id} />}
+      {!isNew && <p><a className="btn" href={`#/readiness/${encodeURIComponent(id)}`}>Game readiness and the next 7 days</a></p>}
 
       <section className="panel">
         <h2>Photo</h2>
