@@ -372,3 +372,14 @@ a.btn { text-decoration: none; }
 .move-row { font-weight: 700; font-size: 15px; padding-right: 4px; }
 .move-cell { min-height: 56px; padding: 6px 4px; font-size: 14px; }
 .move-cell.on { background: var(--navy); border-color: var(--navy); color: var(--maize); opacity: 1; }
+
+/* Rubber picker: the rubber itself, seen from behind the mound */
+.rubber-pick { margin: 8px 0 12px; text-align: center; }
+.rp-plate { font-size: 12px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; margin-bottom: 4px; }
+.rp-mound { background: radial-gradient(ellipse at center, #c8955c 0%, #b07a43 70%, #9a6838 100%); border-radius: 999px / 60%; padding: 18px 16px; }
+.rp-slab { display: grid; grid-template-columns: repeat(3, 1fr); background: #fff; border: 2px solid #e5e1d8; border-radius: 6px; overflow: hidden; box-shadow: 0 2px 0 rgba(0,0,0,.25); }
+.rp-spot { position: relative; font: inherit; font-weight: 700; font-size: 15px; color: #222; background: #fff; border: 0; border-left: 1px dashed #d4cfc4; min-height: 52px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.rp-spot:first-child { border-left: 0; }
+.rp-spot.on { background: var(--navy); color: #fff; }
+.rp-foot { width: 12px; height: 22px; border-radius: 6px 6px 4px 4px; background: var(--maize); display: inline-block; }
+.rp-caption { margin-top: 4px; }

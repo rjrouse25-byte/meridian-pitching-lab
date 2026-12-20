@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CallButtons, EFFORT, EndPanel, MotionSwitch, MphField, PitchGrid, ScoringKey, firstMotion } from '../components/practice';
+import { CallButtons, EFFORT, EndPanel, MotionSwitch, RubberPicker, MphField, PitchGrid, ScoringKey, firstMotion } from '../components/practice';
 import { BOX_LIMIT, CALL_LABEL, PITCH_TYPES, boiseDate, validMph } from '../lib/bullpen';
 import { encodeCard, loadCards, saveCards, type HelperCard } from '../lib/helper';
 import { helperRoster, helperTeam, pullRoster, pushPending, readHelperLink } from '../lib/sync';
@@ -211,7 +211,7 @@ function Charting({ card, name, onChange }: { card: HelperCard; name: string; on
       <div className="lane-head">
         <div className="grow">
           <h1 className="lane-name">{name}</h1>
-          <p className="hint">{[card.effort, card.start, card.rubber].filter(Boolean).join(' · ') || 'Setup not set'}</p>
+          {card.effort && <p className="hint">Effort {card.effort}</p>}
         </div>
       </div>
       {stopping && (
@@ -228,6 +228,7 @@ function Charting({ card, name, onChange }: { card: HelperCard; name: string; on
         <span className="next-n">{full ? 'Card complete' : `Pitch ${n + 1}`}</span>
         {card.limit - n <= 5 && <span className="hint grow right">{card.limit - n} left</span>}
       </div>
+      <RubberPicker value={card.rubber} onChange={(rubber) => onChange({ ...(loadCards().find((c) => c.id === card.id) ?? card), rubber })} />
       <MotionSwitch value={motion} onChange={setMotion} />
       <div className="chips types" role="group" aria-label="Pitch type">
         {PITCH_TYPES.map((t) => <button key={t} className={`chip ${type === t ? 'on' : ''}`} aria-pressed={type === t} onClick={() => setType(t)}>{t}</button>)}

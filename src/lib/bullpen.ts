@@ -293,8 +293,11 @@ export async function getOrStartCard(db: LabDB, athleteId: string, date = boiseD
       return mine[0].id;
     }
     const id = newId();
+    // Most pitchers keep the same spot on the rubber, so start from his last bullpen's.
+    const before = (await db.sessions.where('athleteId').equals(athleteId).toArray()).filter((s) => s.setup?.rubber).sort((x, y) => y.startedAt.localeCompare(x.startedAt));
+    const rubber = before[0]?.setup.rubber ?? '';
     await db.sessions.add({
-      id, athleteId, date, groupId: null, lane: 0, radar: true, ceiling: settings.ceiling, setup: { ...BLANK_SETUP, effort: settings.effort }, planned: emptyPlan(),
+      id, athleteId, date, groupId: null, lane: 0, radar: true, ceiling: settings.ceiling, setup: { ...BLANK_SETUP, effort: settings.effort, rubber }, planned: emptyPlan(),
       status: 'open', stopped: false, source: 'live', note: '', startedAt: now(), finishedAt: null,
     });
     return id;

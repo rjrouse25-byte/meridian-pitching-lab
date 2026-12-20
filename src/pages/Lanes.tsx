@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { db, displayName } from '../db';
 import { Photo, navigate } from '../components/common';
-import { CallButtons, CheckInForm, EndPanel, MotionSwitch, MphField, PitchGrid, ScoringKey, SetupFields, SummaryTable, firstMotion, setupLine } from '../components/practice';
+import { CallButtons, CheckInForm, EndPanel, MotionSwitch, RubberPicker, MphField, PitchGrid, ScoringKey, SetupFields, SummaryTable, firstMotion, setupLine } from '../components/practice';
 import {
   BOX_LIMIT,
   CALL_LABEL,
@@ -227,6 +227,7 @@ export function LaneView({ lane }: { lane: Lane }) {
               <span className="next-n">{rows.length >= BOX_LIMIT ? 'Card complete' : `Ceiling reached: ${rows.length} on this card`}</span>
             )}
           </div>
+          <RubberPicker value={s.setup.rubber} onChange={(rubber) => db.sessions.update(s.id, { setup: { ...s.setup, rubber } })} />
           <MotionSwitch value={motion} onChange={setMotion} />
           <div className="chips types" role="group" aria-label="Pitch type">
             {choices.map((t) => (

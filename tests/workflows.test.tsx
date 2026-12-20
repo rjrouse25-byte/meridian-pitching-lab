@@ -274,6 +274,9 @@ describe('practice bullpen', () => {
     await go('/chart');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /Jack Thornton/ }));
+    await user.click(await screen.findByRole('button', { name: 'Rubber: First-base side' }));
+    await waitFor(async () => expect((await db.sessions.toArray())[0].setup.rubber).toBe('First-base side'));
+    expect(screen.getByText('Rubber: First-base side')).toBeTruthy();
     await user.click(await screen.findByRole('button', { name: 'Z Zone' }));
     await user.click(await screen.findByRole('button', { name: 'End bullpen at 1' }));
     await user.click(screen.getByRole('button', { name: 'Cut short, arm feels fine' }));
