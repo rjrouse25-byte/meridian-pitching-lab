@@ -153,7 +153,31 @@ export function SetupFields({ setup, onChange, effort = true }: { setup: Session
 }
 
 export function setupLine(s: SessionSetup): string {
-  return [s.effort, s.start, s.rubber].filter(Boolean).join(' · ') || 'Set rubber and start';
+  return s.effort ? `Effort ${s.effort}` : 'Set effort';
+}
+
+/**
+ * Where his foot is on the rubber, drawn as the rubber itself. Seen from behind the mound, looking at home plate,
+ * so third base is on the left. One tap; stays set for his next bullpen.
+ */
+export function RubberPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const spots: Array<[string, string]> = [['Third-base side', '3B side'], ['Middle', 'Middle'], ['First-base side', '1B side']];
+  return (
+    <div className="rubber-pick" role="group" aria-label="Spot on the rubber">
+      <div className="rp-plate" aria-hidden="true">Home plate</div>
+      <div className="rp-mound">
+        <div className="rp-slab">
+          {spots.map(([v, label]) => (
+            <button key={v} type="button" className={`rp-spot ${value === v ? 'on' : ''}`} aria-pressed={value === v} aria-label={`Rubber: ${v}`} onClick={() => onChange(value === v ? '' : v)}>
+              {value === v && <span className="rp-foot" aria-hidden="true" />}
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="hint rp-caption">{value ? `Rubber: ${value}` : 'Tap where his foot is on the rubber'}</div>
+    </div>
+  );
 }
 
 /** Practice board, drawn to scale in inches. */
