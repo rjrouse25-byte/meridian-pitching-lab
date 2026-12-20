@@ -131,8 +131,8 @@ describe('depth chart screen', () => {
 
     // Clear Varsity SP1, then put Diego there from the not-placed list.
     const first = saved.teams.Varsity.starters[0];
-    await user.click(screen.getAllByRole('button', { name: /^Varsity SP1: .*Change$/ })[0]);
-    await user.click(await screen.findByRole('button', { name: 'Leave this spot open' }));
+    await user.click(screen.getAllByRole('button', { name: /^Varsity SP1: .*Move$/ })[0]);
+    await user.click(await screen.findByRole('button', { name: 'Take off the board' }));
     await waitFor(async () => expect((await db.depth.get('main'))!.teams.Varsity.starters[0]).toBe(''));
     expect(await screen.findByText(/1 not placed/)).toBeTruthy();
     await user.click(screen.getAllByRole('button', { name: 'Choose pitcher' })[0]);
@@ -140,6 +140,19 @@ describe('depth chart screen', () => {
     await waitFor(async () => expect((await db.depth.get('main'))!.teams.Varsity.starters[0]).toBe('demo-diego-ramirez'));
     expect(first).not.toBe('demo-diego-ramirez');
     expect(await screen.findByRole('button', { name: /^Varsity SP1: Diego Ramirez/ }, { timeout: 3000 })).toBeTruthy();
+
+    // Two taps: Grayson (sophomore, JV, no data) to varsity starter. Starters are full, so a spot is added.
+    await user.click(screen.getByRole('button', { name: /Grayson Hale\. Move$/ }));
+    expect(await screen.findByText(/Freshman team is freshmen only/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Freshman starter' }) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Varsity starter' }));
+    await waitFor(async () => {
+      const c = (await db.depth.get('main'))!;
+      expect(c.teams.Varsity.starters).toHaveLength(5);
+      expect(c.teams.Varsity.starters[4]).toBe('demo-grayson-hale');
+      expect(findSpot(c, 'demo-grayson-hale')!.team).toBe('Varsity');
+    });
+    expect(await screen.findByRole('button', { name: /^Varsity SP5: Grayson Hale/ })).toBeTruthy();
 
     // Fewer freshman games in the busiest 4 days: fewer starter spots.
     await user.click(screen.getByRole('button', { name: 'Fewer games, Freshman busiest 4 days' }));
@@ -163,5 +176,19 @@ describe('depth chart screen', () => {
     render(<App />);
     expect(await screen.findByText('Mason Brooks')).toBeTruthy();
     expect(screen.queryByText(/elbow|arm 7/i)).toBeNull();
+  });
+});
+
+describe('two-tap move', () => {
+  it('takes the first open spot, adds one when full, and leaves his old spot open', async () => {
+    const { moveTo } = await import('../src/lib/depth');
+    let c = placeAt(emptyChart(), { team: 'JV', role: 'starters', index: 0 }, 'carter');
+    c = moveTo(c, 'carter', 'Varsity', 'relievers');
+    expect(c.teams.Varsity.relievers[0]).toBe('carter');
+    expect(c.teams.JV.starters[0]).toBe('');
+    for (const id of ['a', 'b', 'c', 'd']) c = moveTo(c, id, 'Varsity', 'starters');
+    c = moveTo(c, 'carter', 'Varsity', 'starters');
+    expect(c.teams.Varsity.starters).toEqual(['a', 'b', 'c', 'd', 'carter']);
+    expect(c.teams.Varsity.relievers[0]).toBe('');
   });
 });

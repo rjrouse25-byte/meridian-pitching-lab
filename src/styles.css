@@ -324,7 +324,13 @@ a.btn { text-decoration: none; }
 .row-pick { width: 100%; border-top: 1px solid var(--line); padding: 8px 0; }
 .depth-note { color: var(--gold); font-weight: 600; }
 .tabs { padding-left: 2px; padding-right: 2px; }
-.tabs a { font-size: 12.5px; padding: 12px 0; letter-spacing: -0.02em; min-width: 0; }
+.tabs a { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; padding: 6px 0 4px; min-width: 0; border-radius: 12px; }
+.tabs a.on { color: var(--navy); background: transparent; }
+.tabs a svg { padding: 1px 12px; border-radius: 10px; box-sizing: content-box; }
+.tabs a.on svg { background: var(--private); }
+.more-list { display: flex; flex-direction: column; gap: 10px; }
+.more-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; cursor: pointer; }
+.more-item strong { font-size: 17px; }
 .depth-levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 6px; }
 .depth-level { display: flex; flex-direction: column; align-items: center; gap: 2px; font: inherit; color: var(--fg); background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 8px 4px; cursor: pointer; }
 .depth-level strong { font-size: 15px; }
@@ -338,3 +344,8 @@ a.btn { text-decoration: none; }
 .depth-schedule { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 13px; color: var(--muted); }
 .depth-schedule summary { cursor: pointer; }
 .depth-schedule .depth-role-head { color: var(--fg); margin-top: 6px; }
+.move-grid { display: grid; grid-template-columns: auto 1fr 1fr 1fr; gap: 8px; align-items: center; margin: 8px 0 12px; }
+.move-col { font-size: 12px; font-weight: 700; color: var(--muted); text-align: center; text-transform: uppercase; letter-spacing: .04em; }
+.move-row { font-weight: 700; font-size: 15px; padding-right: 4px; }
+.move-cell { min-height: 56px; padding: 6px 4px; font-size: 14px; }
+.move-cell.on { background: var(--navy); border-color: var(--navy); color: var(--maize); opacity: 1; }

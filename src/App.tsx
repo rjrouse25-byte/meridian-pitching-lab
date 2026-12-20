@@ -3,6 +3,7 @@ import { db } from './db';
 import { pullHelperCards, pushRoster, teamKey } from './lib/sync';
 import { useHashRoute } from './components/common';
 import { Messages } from './pages/Messages';
+import { More } from './pages/More';
 import { DepthChart } from './pages/DepthChart';
 import { AthleteForm } from './pages/AthleteForm';
 import { Intake } from './pages/Intake';
@@ -19,16 +20,15 @@ import { Roster } from './pages/Roster';
 import { Settings } from './pages/Settings';
 import { Trainer } from './pages/Trainer';
 
-const TABS: Array<[string, string]> = [
-  ['/roster', 'Roster'],
-  ['/chart', 'Chart'],
-  ['/practice', 'Practice'],
-  ['/progress', 'Stats'],
-  ['/depth', 'Depth'],
-  ['/train', 'Names'],
-  ['/intake', 'History'],
-  ['/settings', 'Settings'],
+// Bottom bar: the daily screens. Everything else lives under More.
+const TABS: Array<[string, string, string]> = [
+  ['/roster', 'Roster', 'M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0ZM4 21a8 8 0 0 1 16 0'],
+  ['/chart', 'Chart', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-5a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0-3a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z'],
+  ['/progress', 'Stats', 'M5 20V11m7 9V5m7 15v-6'],
+  ['/depth', 'Depth', 'M4 6h16M4 12h16M4 18h10'],
+  ['/more', 'More', 'M5 12h.01M12 12h.01M19 12h.01'],
 ];
+const MORE_PATHS = ['/more', '/practice', '/train', '/intake', '/settings'];
 
 export function App() {
   const route = useHashRoute();
@@ -47,6 +47,7 @@ export function App() {
   else if (path.startsWith('/practice')) page = <Practice />;
   else if (path === '/chart') page = <Chart key={query} pick={param('p')} />;
   else if (path === '/depth') page = <DepthChart />;
+  else if (path === '/more') page = <More />;
   else if (path.startsWith('/progress')) page = <Progress />;
   else if (athleteMatch) page = <AthleteForm key={athleteMatch[1]} id={decodeURIComponent(athleteMatch[1])} />;
   else if (route.startsWith('/train')) page = <Trainer />;
@@ -64,7 +65,7 @@ export function App() {
     );
   }
 
-  const active = athleteMatch ? '/roster' : TABS.find(([p]) => route.startsWith(p))?.[0] ?? '/roster';
+  const active = athleteMatch ? '/roster' : MORE_PATHS.some((p) => path.startsWith(p)) ? '/more' : TABS.find(([p]) => path.startsWith(p))?.[0] ?? '/roster';
 
   return (
     <div className="app">
@@ -72,8 +73,11 @@ export function App() {
       <HelperSync />
       <main>{page}</main>
       <nav className="tabs" aria-label="Sections">
-        {TABS.map(([path, label]) => (
-          <a key={path} href={`#${path}`} className={active === path ? 'on' : ''} aria-current={active === path ? 'page' : undefined}>{label}</a>
+        {TABS.map(([path, label, icon]) => (
+          <a key={path} href={`#${path}`} className={active === path ? 'on' : ''} aria-current={active === path ? 'page' : undefined}>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={icon} /></svg>
+            <span>{label}</span>
+          </a>
         ))}
       </nav>
     </div>
