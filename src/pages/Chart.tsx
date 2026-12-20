@@ -68,7 +68,7 @@ export function Chart({ pick }: { pick?: string | null }) {
             <button key={id} role="tab" aria-selected={id === active} className={`pchip ${id === active ? 'on' : ''} ${n >= ceiling ? 'done' : ''}`} onClick={() => choose(id)}>
               <Photo athlete={a} size={52} />
               <span className="pc-name">{displayName(a)}</span>
-              <span className="pc-count">{n}/{ceiling}</span>
+              <span className="pc-count">{n} pitch{n === 1 ? '' : 'es'}</span>
             </button>
           );
         })}

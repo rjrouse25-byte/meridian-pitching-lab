@@ -83,7 +83,7 @@ describe('helper cards', () => {
     await user.click(screen.getByRole('button', { name: '+ Pitcher' }));
     await user.click(screen.getByRole('button', { name: 'Jack T.' }));
     await user.click(await screen.findByRole('button', { name: 'O Out' }));
-    await user.click(screen.getByRole('tab', { name: /Mason B\..*1\/20/ }));
+    await user.click(screen.getByRole('tab', { name: /Mason B\..*1 pitch\b/ }));
     expect(await screen.findByText('Pitch 2')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '+ Pitcher' }));
     await user.click(screen.getByRole('button', { name: 'Mason B.' }));
