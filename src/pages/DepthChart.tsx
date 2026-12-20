@@ -87,7 +87,14 @@ export function DepthChart() {
   if (!data) return null;
   const { athletes, progress, place, info, chart } = data;
   const byId = new Map(athletes.map((a) => [a.id, a]));
-  const save = (next: Chart) => { void db.depth.put(next); };
+  // Every change starts from the stored board, not the screen's copy, so quick taps never undo each other.
+  const edit = (fn: (c: Chart) => Chart) => {
+    void db.transaction('rw', db.depth, async () => {
+      const stored = await db.depth.get('main');
+      await db.depth.put(fn(stored ? normalize(stored) : chart));
+    });
+  };
+  const save = (next: Chart) => edit(() => next);
   // Reads the stored board, not the screen's copy, so a tap made a moment earlier is what Undo brings back.
   const redraft = async () => {
     const current = normalize((await db.depth.get('main')) ?? chart);
@@ -111,12 +118,12 @@ export function DepthChart() {
   if (picking) {
     return 'spot' in picking ? (
       <PickPitcher spot={picking.spot} chart={chart} athletes={athletes} line={line} info={info}
-        onPick={(id) => { save(placeAt(chart, picking.spot, id)); setPicking(null); }}
-        onClear={() => { save(clearSpot(chart, picking.spot)); setPicking(null); }}
+        onPick={(id) => { edit((c) => placeAt(c, picking.spot, id)); setPicking(null); }}
+        onClear={() => { edit((c) => clearSpot(c, picking.spot)); setPicking(null); }}
         onCancel={() => setPicking(null)} />
     ) : (
       <PickSpot athlete={byId.get(picking.athleteId)!} chart={chart} byId={byId}
-        onPick={(s) => { save(placeAt(chart, s, picking.athleteId)); setPicking(null); }}
+        onPick={(s) => { edit((c) => placeAt(c, s, picking.athleteId)); setPicking(null); }}
         onCancel={() => setPicking(null)} />
     );
   }
@@ -160,10 +167,10 @@ export function DepthChart() {
                   <h3>{label}</h3>
                   <div className="stepper small" role="group" aria-label={`${team} ${label.toLowerCase()} spots`}>
                     <button className="btn small" aria-label={`Fewer ${team} ${label.toLowerCase()}`} disabled={list.length === 0}
-                      onClick={() => save(setCount(chart, team, role, list.length - 1))}>−</button>
+                      onClick={() => edit((c) => setCount(c, team, role, c.teams[team][role].length - 1))}>−</button>
                     <strong aria-live="polite">{list.length}</strong>
                     <button className="btn small" aria-label={`More ${team} ${label.toLowerCase()}`} disabled={list.length >= MAX_SPOTS}
-                      onClick={() => save(setCount(chart, team, role, list.length + 1))}>+</button>
+                      onClick={() => edit((c) => setCount(c, team, role, c.teams[team][role].length + 1))}>+</button>
                   </div>
                 </div>
                 {list.map((id, index) => {
@@ -183,8 +190,8 @@ export function DepthChart() {
                             </span>
                           </button>
                           <span className="depth-moves">
-                            <button className="btn small ghost" aria-label={`Move ${displayName(a)} up`} disabled={index === 0} onClick={() => save(moveSpot(chart, spot, -1))}>↑</button>
-                            <button className="btn small ghost" aria-label={`Move ${displayName(a)} down`} disabled={index === list.length - 1} onClick={() => save(moveSpot(chart, spot, 1))}>↓</button>
+                            <button className="btn small ghost" aria-label={`Move ${displayName(a)} up`} disabled={index === 0} onClick={() => edit((c) => moveSpot(c, spot, -1))}>↑</button>
+                            <button className="btn small ghost" aria-label={`Move ${displayName(a)} down`} disabled={index === list.length - 1} onClick={() => edit((c) => moveSpot(c, spot, 1))}>↓</button>
                           </span>
                         </>
                       ) : (
@@ -200,8 +207,8 @@ export function DepthChart() {
           })}
           <details className="depth-schedule">
             <summary>{needLine(chart.busy[team])}</summary>
-            <BusyRow label="Busiest 4 days" value={chart.busy[team].four} team={team} onSet={(n) => save(setBusy(chart, team, 'four', n))} />
-            <BusyRow label="Busiest 7 days" value={chart.busy[team].seven} team={team} onSet={(n) => save(setBusy(chart, team, 'seven', n))} />
+            <BusyRow label="Busiest 4 days" value={chart.busy[team].four} team={team} onStep={(d) => edit((c) => setBusy(c, team, 'four', c.busy[team].four + d))} />
+            <BusyRow label="Busiest 7 days" value={chart.busy[team].seven} team={team} onStep={(d) => edit((c) => setBusy(c, team, 'seven', c.busy[team].seven + d))} />
             <p className="hint">Games from the {chart.busy[team].source}. Changing these resizes {team}.</p>
           </details>
         </section>
@@ -257,14 +264,14 @@ function needLine(b: Busy): string {
   return `Schedule: ${b.four} games in 4 days, ${b.seven} in 7. Needs ${n.starters} starters, ${n.closers} closer, ${n.relievers} relievers.`;
 }
 
-function BusyRow({ label, value, team, onSet }: { label: string; value: number; team: DepthTeam; onSet: (n: number) => void }) {
+function BusyRow({ label, value, team, onStep }: { label: string; value: number; team: DepthTeam; onStep: (d: -1 | 1) => void }) {
   return (
     <div className="depth-role-head">
       <span>{label}</span>
       <div className="stepper" role="group" aria-label={`${team} ${label.toLowerCase()}`}>
-        <button className="btn small" aria-label={`Fewer games, ${team} ${label.toLowerCase()}`} disabled={value <= 0} onClick={() => onSet(value - 1)}>−</button>
+        <button className="btn small" aria-label={`Fewer games, ${team} ${label.toLowerCase()}`} disabled={value <= 0} onClick={() => onStep(-1)}>−</button>
         <strong>{value}</strong>
-        <button className="btn small" aria-label={`More games, ${team} ${label.toLowerCase()}`} disabled={value >= 10} onClick={() => onSet(value + 1)}>+</button>
+        <button className="btn small" aria-label={`More games, ${team} ${label.toLowerCase()}`} disabled={value >= 10} onClick={() => onStep(1)}>+</button>
       </div>
     </div>
   );
