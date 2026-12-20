@@ -102,6 +102,21 @@ export function MphField({ value, onChange, forSeq, afterCall, onSave }: { value
   );
 }
 
+/** One way to end a bullpen. The reason decides what happens: pain or a concern still stops him and goes to the trainer. */
+export function EndPanel({ n, onDone, onShort, onPain, onCancel }: { n: number; onDone: () => void; onShort: () => void; onPain: () => void; onCancel: () => void }) {
+  return (
+    <div className="panel end">
+      <h2>Why is he done at {n}?</h2>
+      <div className="stack">
+        <button className="btn big primary" onClick={onDone}>Finished his pitches</button>
+        <button className="btn big" onClick={onShort}>Cut short, arm feels fine</button>
+        <button className="btn big danger" onClick={onPain}>Arm pain or something felt wrong</button>
+        <button className="btn ghost" onClick={onCancel}>Keep charting</button>
+      </div>
+    </div>
+  );
+}
+
 /** Sticky Windup / Stretch switch for the next pitch. */
 export function MotionSwitch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (

@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { db, displayName } from '../db';
 import { Photo, navigate } from '../components/common';
-import { CallButtons, CheckInForm, MotionSwitch, MphField, PitchGrid, ScoringKey, SetupFields, SummaryTable, firstMotion, setupLine } from '../components/practice';
+import { CallButtons, CheckInForm, EndPanel, MotionSwitch, MphField, PitchGrid, ScoringKey, SetupFields, SummaryTable, firstMotion, setupLine } from '../components/practice';
 import {
   BOX_LIMIT,
   CALL_LABEL,
@@ -106,7 +106,7 @@ export function LaneView({ lane }: { lane: Lane }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [last, setLast] = useState<PitchRecord | null>(null);
-  const [panel, setPanel] = useState<'' | 'stop' | 'setup' | 'checkin' | 'pplan' | 'key' | 'notes'>('');
+  const [panel, setPanel] = useState<'' | 'end' | 'stop' | 'setup' | 'checkin' | 'pplan' | 'key' | 'notes'>('');
   const [editSeq, setEditSeq] = useState<number | null>(null);
   const prevNext = useRef(nextSeq);
 
@@ -182,7 +182,6 @@ export function LaneView({ lane }: { lane: Lane }) {
           <h1 className="lane-name">{displayName(a)}</h1>
           <p className="hint">{s.lane ? `Lane ${s.lane}${s.radar ? ' · radar' : ''} · ` : ''}{dayLine(lane)}<button className="linklike" onClick={() => setPanel(panel === 'setup' ? '' : 'setup')}>{setupLine(s.setup)}</button></p>
         </div>
-        {!s.stopped && <button className="btn danger small" onClick={() => setPanel(panel === 'stop' ? '' : 'stop')}>Stop &amp; report</button>}
       </div>
 
       {panel === 'stop' && <StopPanel onStop={stop} onCancel={() => setPanel('')} />}
@@ -270,7 +269,17 @@ export function LaneView({ lane }: { lane: Lane }) {
       )}
 
       {s.status === 'open' ? (
-        <button className="btn big primary finish" onClick={() => finishSession(db, s.id)}>Finish card at {rows.length}</button>
+        panel === 'end' ? (
+          <EndPanel
+            n={rows.length}
+            onDone={() => { setPanel(''); void finishSession(db, s.id); }}
+            onShort={() => { setPanel(''); void db.sessions.update(s.id, { note: [s.note, 'Cut short, arm fine.'].filter(Boolean).join(' ') }).then(() => finishSession(db, s.id)); }}
+            onPain={() => { setPanel('stop'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+            onCancel={() => setPanel('')}
+          />
+        ) : (
+          <button className="btn big primary finish" onClick={() => setPanel('end')}>End bullpen at {rows.length}</button>
+        )
       ) : (
         <div className="panel">
           <h2>Card finished · {rows.length} pitches</h2>
