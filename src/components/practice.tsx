@@ -32,7 +32,7 @@ export function Choice<T extends string>({ label, value, options, onChange }: { 
 export const AREAS = ['Shoulder', 'Elbow', 'Forearm', 'Biceps', 'Back', 'Other'];
 
 /** Arm check-in in two taps: a number on his own 0 to 10 scale, and where, if anywhere. */
-export function CheckInForm({ athleteId, date, lastScale, onDone }: { athleteId: string; date: string; lastScale?: number | null; onDone: () => void }) {
+export function CheckInForm({ athleteId, date, lastScale, onDone, onCancel, timing, sessionId, title, cancelLabel }: { athleteId: string; date: string; lastScale?: number | null; onDone: () => void; onCancel?: () => void; timing?: 'before' | 'after'; sessionId?: string; title?: string; cancelLabel?: string }) {
   const [scale, setScale] = useState<number | null>(null);
   const [areas, setAreas] = useState<string[]>([]);
   const [flag, setFlag] = useState<'' | 'pain' | 'restriction'>('');
@@ -43,7 +43,7 @@ export function CheckInForm({ athleteId, date, lastScale, onDone }: { athleteId:
     if (scale === null && !flag) return;
     setBusy(true);
     try {
-      await saveCheckIn(db, { athleteId, date, armScale: scale, areas: scale ? areas : [], flag, note: '' });
+      await saveCheckIn(db, { athleteId, date, armScale: scale, areas: scale ? areas : [], flag, note: '', ...(timing ? { timing } : {}), ...(sessionId ? { sessionId } : {}) });
       onDone();
     } finally {
       setBusy(false);
@@ -52,7 +52,8 @@ export function CheckInForm({ athleteId, date, lastScale, onDone }: { athleteId:
 
   return (
     <div className="checkin private-box">
-      <div className="label">How does your arm feel? 0 is nothing, 10 is the worst.{lastScale !== null && lastScale !== undefined ? ` Last time: ${lastScale}.` : ''}</div>
+      {title && <h2>{title}</h2>}
+      <div className="label">How does your arm feel{timing === 'after' ? ' now' : ''}? 0 is nothing, 10 is the worst.{lastScale !== null && lastScale !== undefined ? ` Last time: ${lastScale}.` : ''}</div>
       <div className="scale" role="group" aria-label="Arm number">
         {Array.from({ length: 11 }, (_, n) => (
           <button key={n} type="button" className={`scale-n ${scale === n ? 'on' : ''}`} aria-pressed={scale === n} onClick={() => setScale(scale === n ? null : n)}>{n}</button>
@@ -73,7 +74,7 @@ export function CheckInForm({ athleteId, date, lastScale, onDone }: { athleteId:
       {flag && <p className="alert">No throwing today. Refer to the athletic trainer and tell the guardian through the school's process. This adds a hold and a next-day follow-up.</p>}
       <div className="row">
         <button className="btn primary" disabled={busy || (scale === null && !flag)} onClick={save}>Save</button>
-        <button className="btn ghost" onClick={onDone}>Cancel</button>
+        {(onCancel ?? (timing === 'after' ? null : onDone)) && <button className="btn ghost" onClick={onCancel ?? onDone}>{cancelLabel ?? (timing === 'after' ? 'Back' : 'Cancel')}</button>}
       </div>
     </div>
   );

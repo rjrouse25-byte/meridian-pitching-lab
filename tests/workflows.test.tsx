@@ -174,7 +174,7 @@ describe('practice bullpen', () => {
     const user = userEvent.setup();
 
     // One setting for everyone: 12 pitches each. Check-in is optional.
-    const each = await screen.findByLabelText('Pitches each');
+    const each = await screen.findByLabelText('Most pitches per pitcher');
     await user.clear(each);
     await user.type(each, '12');
     const li = (await screen.findByRole('button', { name: /Chart Mason Brooks/ })).closest('li') as HTMLElement;
@@ -191,7 +191,7 @@ describe('practice bullpen', () => {
     expect((await screen.findByRole('status')).textContent).toContain('Saved #1');
     await user.click(screen.getByRole('button', { name: 'Z Zone' }));
     await screen.findByText(/Saved #2/);
-    expect(await screen.findByRole('tab', { name: /Mason Brooks.*2\/12/ })).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: /Mason Brooks.*2 pitches/ })).toBeTruthy();
 
     // Call first, mph after: the box now belongs to pitch 2.
     expect(screen.getByText('mph for pitch 2 (just saved)')).toBeTruthy();
@@ -202,18 +202,24 @@ describe('practice bullpen', () => {
     // Second pitcher, no check-in needed; every card takes radar.
     await user.click(screen.getByRole('button', { name: '+ Pitcher' }));
     await user.click(await screen.findByRole('button', { name: /Jack Thornton/ }));
-    expect(await screen.findByText(/No arm check-in today/)).toBeTruthy();
+    expect(await screen.findByText('Before he throws')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
     await user.type(screen.getByLabelText('Radar mph for this pitch'), '70');
     await user.click(screen.getByRole('button', { name: 'O Out' }));
     await screen.findByText(/Saved #1/);
-    expect(await screen.findByRole('tab', { name: /Jack Thornton.*1\/12/ })).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: /Jack Thornton.*1 pitch\b/ })).toBeTruthy();
 
     // Back to Mason after his break: his card continues at pitch 3.
     await user.click(screen.getByRole('tab', { name: /Mason/ }));
     expect(await screen.findByText('Pitch 3')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'End bullpen at 2' }));
     await user.click(screen.getByRole('button', { name: 'Finished his pitches' }));
+    // Arm feel after throwing is the required last step.
+    expect(screen.getByText('Last step: his arm right after throwing')).toBeTruthy();
+    await user.click(within(screen.getByRole('group', { name: 'Arm number' })).getByRole('button', { name: '2' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Card finished · 2 pitches')).toBeTruthy();
+    expect((await db.checkins.toArray()).some((c) => c.timing === 'after' && c.armScale === 2 && !!c.sessionId)).toBe(true);
 
     // Results are already on his page.
     await user.click(screen.getByRole('button', { name: 'His page' }));
@@ -271,9 +277,31 @@ describe('practice bullpen', () => {
     await user.click(await screen.findByRole('button', { name: 'Z Zone' }));
     await user.click(await screen.findByRole('button', { name: 'End bullpen at 1' }));
     await user.click(screen.getByRole('button', { name: 'Cut short, arm feels fine' }));
+    await user.click(within(screen.getByRole('group', { name: 'Arm number' })).getByRole('button', { name: '0' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Card finished · 1 pitches')).toBeTruthy();
     const [card] = await db.sessions.toArray();
     expect(card.note).toContain('Cut short');
     expect(await db.concerns.count()).toBe(0);
+  });
+
+  it('a bullpen left without arm feel shows up on Practice until it is recorded', async () => {
+    await seedFictional(db);
+    localStorage.removeItem('chart.active');
+    render(<App />);
+    await go('/chart');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Jack Thornton/ }));
+    await user.click(await screen.findByRole('button', { name: 'Skip' }));
+    await user.click(await screen.findByRole('button', { name: 'T Target' }));
+    await screen.findByText(/Saved #1/);
+    await go('/practice');
+    const box = (await screen.findByText('Still needs arm feel after throwing')).closest('section') as HTMLElement;
+    expect(within(box).getByText(/1 pitches · not ended/)).toBeTruthy();
+    await user.click(within(box).getByRole('button', { name: 'Record' }));
+    await user.click(within(within(box).getByRole('group', { name: 'Arm number' })).getByRole('button', { name: '1' }));
+    await user.click(within(box).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByText('Still needs arm feel after throwing')).toBeNull());
+    expect((await db.sessions.toArray())[0].status).toBe('finished');
   });
 });

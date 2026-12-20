@@ -103,10 +103,11 @@ export function LaneView({ lane }: { lane: Lane }) {
   };
   const [mph, setMph] = useState('');
   const [openSeq, setOpenSeq] = useState<number | null>(null); // pitch just saved without mph
+  const [skipBefore, setSkipBefore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [last, setLast] = useState<PitchRecord | null>(null);
-  const [panel, setPanel] = useState<'' | 'end' | 'stop' | 'setup' | 'checkin' | 'pplan' | 'key' | 'notes'>('');
+  const [panel, setPanel] = useState<'' | 'end' | 'after-done' | 'after-short' | 'stop' | 'setup' | 'checkin' | 'pplan' | 'key' | 'notes'>('');
   const [editSeq, setEditSeq] = useState<number | null>(null);
   const prevNext = useRef(nextSeq);
 
@@ -205,10 +206,13 @@ export function LaneView({ lane }: { lane: Lane }) {
           </div>
         </div>
       )}
-      {s.status === 'open' && day.gate.status === 'needs-checkin' && panel !== 'checkin' && (
-        <p className="hint">No arm check-in today. <button className="linklike" onClick={() => setPanel('checkin')}>Add one</button></p>
+      {s.status === 'open' && day.gate.status === 'needs-checkin' && rows.length === 0 && !skipBefore && panel !== 'checkin' && (
+        <CheckInForm athleteId={a.id} date={s.date} lastScale={day.lastScale} timing="before" title="Before he throws" cancelLabel="Skip" onDone={() => undefined} onCancel={() => setSkipBefore(true)} />
       )}
-      {panel === 'checkin' && <CheckInForm athleteId={a.id} date={s.date} lastScale={day.lastScale} onDone={() => setPanel('')} />}
+      {s.status === 'open' && day.gate.status === 'needs-checkin' && (rows.length > 0 || skipBefore) && panel !== 'checkin' && (
+        <p className="hint">No arm check-in before throwing. <button className="linklike" onClick={() => setPanel('checkin')}>Add one</button> You'll be asked after, either way.</p>
+      )}
+      {panel === 'checkin' && <CheckInForm athleteId={a.id} date={s.date} lastScale={day.lastScale} timing="before" onDone={() => setPanel('')} />}
 
       {s.status === 'open' && day.gate.canThrow && (
         <>
@@ -217,7 +221,7 @@ export function LaneView({ lane }: { lane: Lane }) {
               <>
                 <span className="next-n">Pitch {nextSeq}</span>
                 {plannedNext && plannedNext !== type && <span className="hint">Planned {plannedNext}</span>}
-                <span className="hint grow right">{left} left</span>
+                {(left <= 5 || (s.ceiling ?? BOX_LIMIT) < BOX_LIMIT) && <span className="hint grow right">{left} left</span>}
               </>
             ) : (
               <span className="next-n">{rows.length >= BOX_LIMIT ? 'Card complete' : `Ceiling reached: ${rows.length} on this card`}</span>
@@ -272,10 +276,22 @@ export function LaneView({ lane }: { lane: Lane }) {
         panel === 'end' ? (
           <EndPanel
             n={rows.length}
-            onDone={() => { setPanel(''); void finishSession(db, s.id); }}
-            onShort={() => { setPanel(''); void db.sessions.update(s.id, { note: [s.note, 'Cut short, arm fine.'].filter(Boolean).join(' ') }).then(() => finishSession(db, s.id)); }}
+            onDone={() => setPanel('after-done')}
+            onShort={() => setPanel('after-short')}
             onPain={() => { setPanel('stop'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
             onCancel={() => setPanel('')}
+          />
+        ) : panel === 'after-done' || panel === 'after-short' ? (
+          <CheckInForm
+            athleteId={a.id} date={s.date} timing="after" sessionId={s.id} lastScale={day.todayScale ?? day.lastScale}
+            title="Last step: his arm right after throwing"
+            onCancel={() => setPanel('end')}
+            onDone={async () => {
+              const short = panel === 'after-short';
+              setPanel('');
+              if (short) await db.sessions.update(s.id, { note: [s.note, 'Cut short, arm fine.'].filter(Boolean).join(' ') });
+              await finishSession(db, s.id);
+            }}
           />
         ) : (
           <button className="btn big primary finish" onClick={() => setPanel('end')}>End bullpen at {rows.length}</button>

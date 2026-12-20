@@ -85,7 +85,7 @@ export function Helper({ query = '' }: { query?: string }) {
         {todays.map((c) => (
           <button key={c.id} role="tab" aria-selected={c.id === active && !adding} className={`pchip ${c.id === active && !adding ? 'on' : ''} ${isDone(c) ? 'done' : ''}`} onClick={() => resume(c)}>
             <span className="pc-name">{nameFor(c.code)}</span>
-            <span className="pc-count">{c.pitches.length}/{c.limit}</span>
+            <span className="pc-count">{c.pitches.length} pitch{c.pitches.length === 1 ? '' : 'es'}</span>
           </button>
         ))}
         <button className={`pchip add ${adding || !card ? 'on' : ''}`} onClick={() => setAdding(!adding)} aria-expanded={adding}>+ Pitcher</button>
@@ -226,7 +226,7 @@ function Charting({ card, name, onChange }: { card: HelperCard; name: string; on
       )}
       <div className="next-line">
         <span className="next-n">{full ? 'Card complete' : `Pitch ${n + 1}`}</span>
-        <span className="hint grow right">{card.limit - n} left</span>
+        {card.limit - n <= 5 && <span className="hint grow right">{card.limit - n} left</span>}
       </div>
       <MotionSwitch value={motion} onChange={setMotion} />
       <div className="chips types" role="group" aria-label="Pitch type">

@@ -150,6 +150,8 @@ export interface CheckIn {
   armScale?: number | null; // 0 to 10 on his own scale: 0 nothing, 10 the worst. Tracked over time, never a clearance.
   areas?: string[]; // where he feels it, only when the number is above 0
   flag?: '' | 'pain' | 'restriction'; // pain or a restriction: no throwing, hold, athletic trainer
+  timing?: 'before' | 'after'; // before throwing, or right after a bullpen (required to end it). Missing on older records = before.
+  sessionId?: string; // the bullpen card an after-throwing check-in belongs to
   note: string;
   // Fields from the first version of the check-in, kept so older records still read correctly.
   armFeel?: ArmFeel;
