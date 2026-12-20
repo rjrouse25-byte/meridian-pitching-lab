@@ -81,6 +81,7 @@ export function Progress() {
   return (
     <div>
       <header className="page-head"><h1>Staff stats</h1></header>
+      <p><a className="btn" href="#/readiness">Game readiness: how built up each pitcher is</a></p>
       <div className="chips">
         {derived.groups.map(([k, label]) => (
           <button key={k} className={`chip ${group === k ? 'on' : ''}`} onClick={() => setGroup(k)}>{label}</button>
