@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { db, displayName } from '../db';
 import { Photo, navigate } from '../components/common';
 import { CheckInForm, EFFORT, ScoringKey } from '../components/practice';
+import { NeedsArmFeel } from '../components/NeedsArmFeel';
 import { ensureTeamKey, helperLink, lastPull, teamKey } from '../lib/sync';
 import {
   CONCERN_LABEL,
@@ -101,6 +102,7 @@ export function Practice() {
       </header>
 
       <button className="btn primary big chart-cta" onClick={() => navigate('/chart')}>Chart pitchers</button>
+      <NeedsArmFeel date={today} />
 
       {showKey && <section className="panel"><ScoringKey /></section>}
 
@@ -108,7 +110,7 @@ export function Practice() {
         <h2>This practice, for everyone</h2>
         <div className="practice-set">
           <label>
-            Pitches each
+            Most pitches per pitcher
             <input inputMode="numeric" pattern="[0-9]*" value={settings.ceiling} onChange={(e) => setSettings({ ...settings, ceiling: Math.min(20, Math.max(0, Math.floor(Number(e.target.value.replace(/[^0-9]/g, '')) || 0))) })} />
           </label>
           <div className="choice-group" role="group" aria-label="Effort">
