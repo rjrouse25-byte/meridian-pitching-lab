@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { player, type BullpenSummary, type RemoteCheckin, type RemotePlayer } from '../lib/playerApp';
 import { AREAS, DAYS, FEELS, PLAN_STATUS, feelFromCheckIn, planFor, type DayKind, type Feel, type Plan } from './plans';
+import { ROLE_LABEL, planForRole, schedule } from './cycle';
 
 /** Today's date in Boise, the same calendar the coach's phone uses. */
 export function boiseDay(d: Date = new Date()): string {
@@ -104,6 +105,13 @@ function Today({ me }: { me: RemotePlayer }) {
 
   const last = todays?.filter((c) => c.day === day).at(-1);
   const feel = last ? feelFromCheckIn(last.arm_scale, last.flag) : null;
+  const [askedFeel, setAskedFeel] = useState<Feel | null>(null);
+  const [lastBullpen, setLastBullpen] = useState<string | null>(null);
+  useEffect(() => {
+    player.bullpens(me.id).then((b) => setLastBullpen(b.filter((x) => x.date <= day).map((x) => x.date).sort().at(-1) ?? null), () => undefined);
+  }, [me.id, day]);
+  const planFeel: Feel | null = me.arm_permission ? (last && !again ? feel : null) : askedFeel;
+  const showPlan = planFeel !== null;
 
   return (
     <>
@@ -126,9 +134,30 @@ function Today({ me }: { me: RemotePlayer }) {
         </p>
       )}
 
-      {(!me.arm_permission || (last && !again)) && (
-        <PlanFlow key={`${feel}`} fixedFeel={feel ?? undefined} />
+      {!me.arm_permission && !askedFeel && (
+        <section aria-labelledby="q-feel">
+          <h2 id="q-feel">How does your arm feel today?</h2>
+          <div className="stack">
+            {FEELS.map((f) => (
+              <button key={f.id} className={`btn big choose feel-${f.id}`} onClick={() => setAskedFeel(f.id)}>
+                <span className="pick-label">{f.label}</span>
+                <span className="pick-hint">{f.hint}</span>
+              </button>
+            ))}
+          </div>
+        </section>
       )}
+
+      {showPlan && planFeel === 'pain' && <PlanView plan={planFor('pain', null)!} feel="pain" day={null} onReset={() => setAskedFeel(null)} resetLabel="Change" hideReset={!!last} />}
+      {showPlan && planFeel !== 'pain' && me.trainer_program.length > 0 && (
+        <section className="panel trainer">
+          <h2>From the athletic trainer</h2>
+          {me.trainer_note && <p>{me.trainer_note}</p>}
+          <ol className="ex-list">{me.trainer_program.map((x, i) => <li key={i}><strong>{x}</strong></li>)}</ol>
+          <p className="hint">Do this in place of the regular arm care until the athletic trainer says you&rsquo;re done. If anything hurts, stop and tell them.</p>
+        </section>
+      )}
+      {showPlan && planFeel !== 'pain' && me.trainer_program.length === 0 && <Cycle feel={planFeel!} lastBullpen={lastBullpen} />}
     </>
   );
 }
@@ -221,6 +250,30 @@ function Bullpens({ me }: { me: RemotePlayer }) {
         </section>
       ))}
     </>
+  );
+}
+
+/** Today's piece of the plan and every day up to his next bullpen. */
+function Cycle({ feel, lastBullpen }: { feel: Feel; lastBullpen: string | null }) {
+  const days = schedule(boiseDay(), lastBullpen);
+  const [pick, setPick] = useState(0);
+  const sel = days[Math.min(pick, days.length - 1)];
+  const label = (d: string, i: number) => (i === 0 ? 'Today' : new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' }));
+  const plan = planForRole(pick === 0 ? feel : 'good', sel.role);
+  return (
+    <section aria-label="Until your next bullpen">
+      <h2>Until your next bullpen</h2>
+      <div className="cycle" role="tablist">
+        {days.map((d, i) => (
+          <button key={d.date} role="tab" aria-selected={i === pick} className={`cycle-day ${i === pick ? 'on' : ''} role-${d.role}`} onClick={() => setPick(i)}>
+            <span className="cycle-when">{label(d.date, i)}</span>
+            <span className="cycle-what">{ROLE_LABEL[d.role]}</span>
+          </button>
+        ))}
+      </div>
+      {pick > 0 && <p className="hint">This is the plan if your arm feels good that day. Check in that morning and it changes if it doesn&rsquo;t.</p>}
+      <PlanView plan={plan} feel={pick === 0 ? feel : 'good'} day={null} onReset={() => setPick(0)} resetLabel="Back to today" hideReset={pick === 0} />
+    </section>
   );
 }
 

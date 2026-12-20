@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { db, displayName } from '../db';
 import {
   coachLogin, coachSignIn, ensureCoach, giveLogin, listPlayers, loginMessage, newPassword, playerAppOn, playerLink,
-  removeLogin, setArmPermission, syncPlayers, type Login, type RemotePlayer,
+  removeLogin, setArmPermission, setTrainerProgram, syncPlayers, type Login, type RemotePlayer,
 } from '../lib/playerApp';
 import type { Athlete } from '../types';
 
@@ -176,6 +176,7 @@ export function PlayerAppPanel({ athlete }: { athlete: Athlete }) {
             {remote.arm_permission && <button className="btn ghost" disabled={busy} onClick={() => act(() => setArmPermission(remote.id, false))}>Turn arm check-ins off</button>}
             <button className="btn" disabled={busy} onClick={() => act(async () => { setLogin(await newPassword(remote.id)); setCopied(false); })}>New password</button>
           </div>
+          <TrainerProgram key={remote.id + remote.trainer_program.join('|')} remote={remote} busy={busy} onSave={(lines, note) => act(() => setTrainerProgram(remote.id, lines, note))} />
           {confirm === 'remove' ? (
             <div className="row">
               <span>Remove {displayName(athlete)}&rsquo;s login and everything on the server for him? This phone keeps its records.</span>
@@ -189,5 +190,25 @@ export function PlayerAppPanel({ athlete }: { athlete: Athlete }) {
       )}
       {error && <p className="error">{error}</p>}
     </section>
+  );
+}
+
+/** The athletic trainer's exercises for him. Shown on his phone in place of the regular arm care until cleared. */
+function TrainerProgram({ remote, busy, onSave }: { remote: RemotePlayer; busy: boolean; onSave: (lines: string[], note: string) => void }) {
+  const [text, setText] = useState(remote.trainer_program.join('\n'));
+  const [note, setNote] = useState(remote.trainer_note);
+  const active = remote.trainer_program.length > 0;
+  const changed = text !== remote.trainer_program.join('\n') || note !== remote.trainer_note;
+  return (
+    <div className={`private-box ${active ? 'trainer-on' : ''}`}>
+      <p className="label">Athletic trainer&rsquo;s program{active ? ': showing on his phone' : ''}</p>
+      <p className="hint">Only what the athletic trainer gave him, one exercise per line with sets and reps. It replaces his regular arm care until you clear it.</p>
+      <label>Exercises<textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} /></label>
+      <label>Note from the trainer<input value={note} onChange={(e) => setNote(e.target.value)} /></label>
+      <div className="row">
+        <button className="btn primary" disabled={busy || !changed || !text.trim()} onClick={() => onSave(text.split('\n'), note)}>Save</button>
+        {active && <button className="btn ghost" disabled={busy} onClick={() => onSave([], '')}>Trainer says he&rsquo;s done</button>}
+      </div>
+    </div>
   );
 }

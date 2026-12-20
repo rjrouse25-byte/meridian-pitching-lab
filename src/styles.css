@@ -386,3 +386,9 @@ a.btn { text-decoration: none; }
 .move-cell { min-height: 56px; padding: 6px 4px; font-size: 14px; }
 .move-cell.on { background: var(--navy); border-color: var(--navy); color: var(--maize); opacity: 1; }
 .type-lines { margin: 6px 0 0; padding-left: 18px; font-size: 15px; } .type-lines li { margin-bottom: 4px; }
+.cycle { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-bottom: 12px; }
+.cycle-day { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 12px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; min-height: 56px; }
+.cycle-day.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.cycle-when { font-size: 13px; font-weight: 700; }
+.cycle-what { font-size: 12px; }
+.panel.trainer { border-color: var(--accent); }

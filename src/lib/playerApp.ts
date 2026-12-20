@@ -17,6 +17,8 @@ export interface RemotePlayer {
   username: string;
   arm_permission: boolean;
   focus: string[];
+  trainer_program: string[];
+  trainer_note: string;
   active: boolean;
 }
 export interface RemoteCheckin { id: string; player_id: string; day: string; arm_scale: number | null; areas: string[]; flag: '' | 'pain' | 'restriction'; created_at: string }
@@ -109,7 +111,7 @@ export async function coachSignIn(username: string, password: string): Promise<v
 
 export async function listPlayers(): Promise<RemotePlayer[]> {
   const sb = await ensureCoach();
-  return must(await sb.from('players').select('id, local_id, first_name, last_name, username, arm_permission, focus, active')) as RemotePlayer[];
+  return must(await sb.from('players').select('id, local_id, first_name, last_name, username, arm_permission, focus, trainer_program, trainer_note, active')) as RemotePlayer[];
 }
 
 export async function giveLogin(a: Pick<Athlete, 'id' | 'firstName' | 'preferredName' | 'lastName'>): Promise<Login> {
@@ -125,6 +127,13 @@ export async function removeLogin(playerId: string): Promise<void> {
 export async function setArmPermission(playerId: string, on: boolean): Promise<void> {
   const sb = await ensureCoach();
   must(await sb.from('players').update({ arm_permission: on }).eq('id', playerId));
+}
+
+/** The athletic trainer's exercises for him, one per line. An empty list puts him back on the regular plan. */
+export async function setTrainerProgram(playerId: string, lines: string[], note: string): Promise<void> {
+  const sb = await ensureCoach();
+  const program = lines.map((l) => l.trim()).filter(Boolean).slice(0, 20);
+  must(await sb.from('players').update({ trainer_program: program, trainer_note: program.length ? note.trim() : '' }).eq('id', playerId));
 }
 
 export function playerLink(base = window.location.href): string {
@@ -235,8 +244,10 @@ export const player = {
     const sb = client('player');
     const { data } = await sb.auth.getSession();
     if (!data.session) return null;
-    const row = must(await sb.from('players').select('id, local_id, first_name, last_name, username, arm_permission, focus, active').eq('user_id', data.session.user.id).maybeSingle());
-    return (row as RemotePlayer | null) ?? null;
+    const row = must(await sb.from('players').select('id, local_id, first_name, last_name, username, arm_permission, focus, trainer_program, trainer_note, active').eq('user_id', data.session.user.id).maybeSingle());
+    if (!row) return null;
+    const r = row as RemotePlayer;
+    return { ...r, focus: r.focus ?? [], trainer_program: r.trainer_program ?? [], trainer_note: r.trainer_note ?? '' };
   },
   async signIn(username: string, password: string): Promise<void> {
     const { error } = await client('player').auth.signInWithPassword({ email: usernameToEmail(username), password });

@@ -54,7 +54,7 @@ export interface Plan {
   stop?: boolean;
 }
 
-const tellCoach = 'Tell your coach how your arm feels at the start of practice. This page doesn\u2019t send your answer to anyone.';
+const tellCoach = 'Tell your coach how your arm feels at the start of practice.';
 const soreTwice = 'If you were sore last session too, see the athletic trainer before you throw again.';
 
 export const PAIN_PLAN: Plan = {
@@ -68,7 +68,7 @@ export const PAIN_PLAN: Plan = {
   blocks: [],
 };
 
-const PLANS: Record<Exclude<Feel, 'pain'>, Record<DayKind, Plan>> = {
+export const PLANS_BY_FEEL: Record<Exclude<Feel, 'pain'>, Record<DayKind, Plan>> = {
   good: {
     throw: {
       headline: 'Full arm care, then throw your planned work.',
@@ -142,7 +142,7 @@ const PLANS: Record<Exclude<Feel, 'pain'>, Record<DayKind, Plan>> = {
 export function planFor(feel: Feel, day: DayKind | null): Plan | null {
   if (feel === 'pain') return PAIN_PLAN;
   if (!day) return null;
-  return PLANS[feel][day];
+  return PLANS_BY_FEEL[feel][day];
 }
 
 /** Same places as the coach's check-in. */

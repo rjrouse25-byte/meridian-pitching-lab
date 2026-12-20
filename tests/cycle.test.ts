@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { nextBullpen, planForRole, schedule } from '../src/plan/cycle';
+
+// 2026-12-19 is a Saturday, 2026-12-23 a Wednesday.
+describe('bullpen to bullpen', () => {
+  it('lays out Saturday to Wednesday as recovery, strength, get ready, bullpen', () => {
+    expect(schedule('2026-12-20', '2026-12-19').map((d) => d.role)).toEqual(['recover', 'strength', 'prep', 'bullpen']);
+    expect(schedule('2026-12-21', '2026-12-19').map((d) => d.role)).toEqual(['strength', 'prep', 'bullpen']);
+  });
+
+  it('lays out Wednesday to Saturday as recovery, get ready, bullpen', () => {
+    expect(schedule('2026-12-24', '2026-12-23').map((d) => [d.date, d.role])).toEqual([['2026-12-24', 'recover'], ['2026-12-25', 'prep'], ['2026-12-26', 'bullpen']]);
+  });
+
+  it('on a practice day today is the bullpen', () => {
+    expect(nextBullpen('2026-12-19')).toBe('2026-12-19');
+    expect(schedule('2026-12-19', null)).toEqual([{ date: '2026-12-19', role: 'bullpen' }]);
+  });
+
+  it('without a recent bullpen of his own it counts from the last practice day', () => {
+    expect(schedule('2026-12-20', null)[0].role).toBe('recover');
+    expect(schedule('2026-12-20', '2026-11-01')[0].role).toBe('recover');
+  });
+
+  it('a higher check-in number gets a lighter version of the same day, and pain stops every day', () => {
+    expect(planForRole('good', 'prep').blocks[0].items.some((x) => x.band)).toBe(true);
+    expect(planForRole('sore', 'prep').blocks.flatMap((b) => b.items).some((x) => x.band)).toBe(false);
+    expect(planForRole('sore', 'recover').blocks.flatMap((b) => b.items).some((x) => x.band)).toBe(false);
+    for (const r of ['bullpen', 'recover', 'strength', 'prep'] as const) expect(planForRole('pain', r).stop).toBe(true);
+    expect(JSON.stringify([planForRole('good', 'recover'), planForRole('tired', 'prep')])).not.toContain('\u2014');
+  });
+});

@@ -1,0 +1,104 @@
+// Bullpen to bullpen: what each day between two bullpens is for. Plain date rules, no AI.
+// The plans themselves are the fixed, draft routine in plans.ts; this only decides which one each day gets.
+import { EX, PLANS_BY_FEEL, PAIN_PLAN, type Feel, type Plan } from './plans';
+
+export type Role = 'bullpen' | 'recover' | 'strength' | 'prep';
+
+/** Offseason bullpen days: Wednesday and Saturday practices. */
+export const PRACTICE_DAYS = [3, 6];
+
+export const ROLE_LABEL: Record<Role, string> = {
+  bullpen: 'Bullpen',
+  recover: 'Recovery',
+  strength: 'Strength',
+  prep: 'Get ready',
+};
+
+const dt = (d: string) => new Date(`${d}T12:00:00Z`);
+export function addDays(d: string, n: number): string {
+  const x = dt(d);
+  x.setUTCDate(x.getUTCDate() + n);
+  return x.toISOString().slice(0, 10);
+}
+const weekday = (d: string) => dt(d).getUTCDay();
+const gap = (a: string, b: string) => Math.round((dt(b).getTime() - dt(a).getTime()) / 86400000);
+
+export function nextBullpen(today: string, practice = PRACTICE_DAYS): string {
+  for (let i = 0; i < 8; i++) if (practice.includes(weekday(addDays(today, i)))) return addDays(today, i);
+  return today;
+}
+function previousBullpen(today: string, practice = PRACTICE_DAYS): string {
+  for (let i = 1; i < 9; i++) if (practice.includes(weekday(addDays(today, -i)))) return addDays(today, -i);
+  return addDays(today, -1);
+}
+
+export interface PlanDay { date: string; role: Role }
+
+/**
+ * Every day from today through his next bullpen. The day after a bullpen is recovery, the day before the next one
+ * is getting ready, any days between are strength. His own last bullpen counts when it is recent; otherwise the last practice day.
+ */
+export function schedule(today: string, lastBullpen: string | null, practice = PRACTICE_DAYS): PlanDay[] {
+  const next = nextBullpen(today, practice);
+  const prevPractice = previousBullpen(today, practice);
+  const prev = lastBullpen && lastBullpen < today && gap(lastBullpen, today) <= 4 && lastBullpen > prevPractice ? lastBullpen : prevPractice;
+  const out: PlanDay[] = [];
+  for (let d = today; d <= next; d = addDays(d, 1)) {
+    let role: Role;
+    if (d === next) role = 'bullpen';
+    else if (d === addDays(prev, 1)) role = 'recover';
+    else if (d === addDays(next, -1)) role = 'prep';
+    else role = 'strength';
+    out.push({ date: d, role });
+  }
+  return out;
+}
+
+const mobility = [EX.openBooks, EX.hip9090, EX.shoulderStretch, EX.balanceReach];
+const armWarmup = [...mobility, EX.bandEr, EX.bandRowYT, EX.pushUpPlus];
+const soreTwice = 'If you were sore last session too, see the athletic trainer before you throw again.';
+const easyCatch = { ...EX.catchPlay, id: 'easyCatch', name: 'Easy catch play', how: 'Short and relaxed. Only as far as you can throw without strain.' };
+
+const RECOVER: Record<Exclude<Feel, 'pain'>, Plan> = {
+  good: {
+    headline: 'Recovery day. Light arm care, no hard throwing.',
+    say: ['The goal is to feel fresh for your next bullpen.'],
+    blocks: [{ title: 'Recovery', note: 'About 10 minutes. Light band.', items: [EX.lightEr, ...mobility] }],
+  },
+  tired: {
+    headline: 'Recovery day. Easy on the arm.',
+    say: ['Use your lightest band. Tell your coach if it still feels tired at your next practice.'],
+    blocks: [{ title: 'Recovery', note: 'Lightest band.', items: [EX.lightEr, ...mobility] }],
+  },
+  sore: {
+    headline: 'Recovery day. Mobility only.',
+    say: ['No bands and no throwing today.', soreTwice],
+    blocks: [{ title: 'Recovery', note: 'No bands.', items: mobility }],
+  },
+};
+
+const PREP: Record<Exclude<Feel, 'pain'>, Plan> = {
+  good: {
+    headline: 'Get ready for your bullpen.',
+    say: ['Full arm care, then easy catch play. Nothing hard today.'],
+    blocks: [{ title: 'Arm care', note: 'About 12 minutes.', items: [...armWarmup, easyCatch] }],
+  },
+  tired: {
+    headline: 'Get ready, easy.',
+    say: ['Use your lightest band. Tell your coach how your arm feels before your bullpen.'],
+    blocks: [{ title: 'Arm care', note: 'Lightest band.', items: [...armWarmup, easyCatch] }],
+  },
+  sore: {
+    headline: 'Mobility only. No throwing today.',
+    say: ['Tell your coach before your bullpen. Your coach decides whether you throw it.', soreTwice],
+    blocks: [{ title: 'Arm care', note: 'No bands.', items: mobility }],
+  },
+};
+
+export function planForRole(feel: Feel, role: Role): Plan {
+  if (feel === 'pain') return PAIN_PLAN;
+  if (role === 'bullpen') return PLANS_BY_FEEL[feel].throw;
+  if (role === 'strength') return PLANS_BY_FEEL[feel].lift;
+  if (role === 'recover') return RECOVER[feel];
+  return PREP[feel];
+}

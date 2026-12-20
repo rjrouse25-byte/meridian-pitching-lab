@@ -58,9 +58,10 @@ import { seedFictional } from '../src/lib/seed';
 import { BLANK_SETUP, emptyPlan, loadDay } from '../src/lib/bullpen';
 import { summarizeDay, syncPlayers } from '../src/lib/playerApp';
 import { PlanPage } from '../src/plan/PlanPage';
+import { planForRole, schedule } from '../src/plan/cycle';
 
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Boise' }).format(new Date());
-const P1 = { id: 'p1', user_id: 'u1', local_id: 'L1', first_name: 'Avery', last_name: 'Stone', username: 'averys', arm_permission: true, focus: ['Stay tall'], active: true };
+const P1 = { id: 'p1', user_id: 'u1', local_id: 'L1', first_name: 'Avery', last_name: 'Stone', username: 'averys', arm_permission: true, focus: ['Stay tall'], trainer_program: [] as string[], trainer_note: '', active: true };
 
 beforeEach(() => {
   server.tables = { users: [{ id: 'u1', email: 'averys@accounts.meridian-pitching-lab.app', password: 'abcd-efgh' }], players: [{ ...P1 }], player_checkins: [], player_bullpens: [] };
@@ -84,9 +85,9 @@ describe('player app', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(server.tables.player_checkins).toHaveLength(1));
     expect(server.tables.player_checkins[0]).toMatchObject({ player_id: 'p1', day: today, arm_scale: 3, areas: ['Elbow'], flag: '' });
-    // 3 picks the light version of the arm care.
-    await user.click(await screen.findByRole('button', { name: /^Throwing day/ }));
-    expect(screen.getByText('Catch play only today.')).toBeTruthy();
+    // 3 picks the light version of today's piece of the bullpen-to-bullpen plan.
+    expect(await screen.findByText('Until your next bullpen')).toBeTruthy();
+    expect(screen.getByText(planForRole('tired', schedule(today, null)[0].role).headline)).toBeTruthy();
   });
 
   it('pain at check-in shows only stop and tell the trainer', async () => {
@@ -117,6 +118,24 @@ describe('player app', () => {
     expect(screen.getByText('80% (8 of 10)')).toBeTruthy();
     expect(screen.getByText('In progress')).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/score/i);
+  });
+});
+
+describe('trainer program', () => {
+  it('replaces the regular plan with the trainer\u2019s exercises, but pain still stops everything', async () => {
+    server.tables.players[0].trainer_program = ['Side-lying ER 3x15', 'Wrist flexion 3x15'];
+    server.tables.players[0].trainer_note = 'Every day until I see you Wednesday';
+    server.session = { user: { id: 'u1' }, access_token: 't' };
+    server.tables.player_checkins.push({ id: 'k0', player_id: 'p1', day: today, arm_scale: 2, areas: ['Elbow'], flag: '', created_at: new Date().toISOString() });
+    render(<PlanPage />);
+    expect(await screen.findByText('From the athletic trainer')).toBeTruthy();
+    expect(screen.getByText('Side-lying ER 3x15')).toBeTruthy();
+    expect(screen.queryByText('Until your next bullpen')).toBeNull();
+    cleanup();
+    server.tables.player_checkins.push({ id: 'k1', player_id: 'p1', day: today, arm_scale: null, areas: [], flag: 'pain', created_at: new Date(Date.now() + 1000).toISOString() });
+    render(<PlanPage />);
+    expect(await screen.findByText(/Stop\. No throwing/)).toBeTruthy();
+    expect(screen.queryByText('Side-lying ER 3x15')).toBeNull();
   });
 });
 
