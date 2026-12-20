@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { player, type BullpenSummary, type RemoteCheckin, type RemotePlayer } from '../lib/playerApp';
 import { AREAS, DAYS, FEELS, PLAN_STATUS, feelFromCheckIn, planFor, type DayKind, type Feel, type Plan } from './plans';
-import { ROLE_LABEL, planForRole, schedule } from './cycle';
+import { ROLE_LABEL, daysFromGamePlan, planForRole, schedule, type GamePlanDays } from './cycle';
 
 /** Today's date in Boise, the same calendar the coach's phone uses. */
 export function boiseDay(d: Date = new Date()): string {
@@ -157,7 +157,7 @@ function Today({ me }: { me: RemotePlayer }) {
           <p className="hint">Do this in place of the regular arm care until the athletic trainer says you&rsquo;re done. If anything hurts, stop and tell them.</p>
         </section>
       )}
-      {showPlan && planFeel !== 'pain' && me.trainer_program.length === 0 && <Cycle feel={planFeel!} lastBullpen={lastBullpen} />}
+      {showPlan && planFeel !== 'pain' && me.trainer_program.length === 0 && <Cycle feel={planFeel!} lastBullpen={lastBullpen} gamePlan={me.game_plan as GamePlanDays | null | undefined} />}
     </>
   );
 }
@@ -254,26 +254,56 @@ function Bullpens({ me }: { me: RemotePlayer }) {
 }
 
 /** Today's piece of the plan and every day up to his next bullpen. */
-function Cycle({ feel, lastBullpen }: { feel: Feel; lastBullpen: string | null }) {
-  const days = schedule(boiseDay(), lastBullpen);
+const shortDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+
+/** Built so far and the road to a full game, from the coach's plan. Dates are the earliest if every step goes well. */
+function RoadToGame({ gp }: { gp: GamePlanDays & { built?: number; target?: number; fullBy?: string | null } }) {
+  if (!gp.target) return null;
+  const line = gp.state === 'catch-play' ? 'Catch play first, then your first 20-pitch outing.'
+    : gp.state === 'holding' ? 'Next outing repeats your last one. Your coach will tell you why.'
+      : gp.state === 'full' ? 'You are built up to a full game.'
+        : null;
+  return (
+    <section className="panel road" aria-label="Road to a full game">
+      <h2>Road to a full game</h2>
+      <p className="big-line"><strong>{gp.built ?? 0}</strong> of {gp.target} pitches built</p>
+      {line && <p>{line}</p>}
+      {gp.next && <p>Next outing: <strong>{gp.next.pitches} pitches</strong>, {shortDate(gp.next.date)} at the earliest.</p>}
+      {gp.road.length > 1 && (
+        <ol className="road-steps">{gp.road.slice(1).map((m) => <li key={m.date}>{shortDate(m.date)}: {m.pitches}</li>)}</ol>
+      )}
+      {gp.fullBy && gp.state !== 'full' && <p className="hint">Full game by {shortDate(gp.fullBy)} if every step feels good. Pain or a bad check-in always comes first; missed days are never made up.</p>}
+    </section>
+  );
+}
+
+function Cycle({ feel, lastBullpen, gamePlan }: { feel: Feel; lastBullpen: string | null; gamePlan?: GamePlanDays | null }) {
+  const today = boiseDay();
+  const fromCoach = daysFromGamePlan(gamePlan, today);
+  const days = fromCoach ?? schedule(today, lastBullpen);
   const [pick, setPick] = useState(0);
   const sel = days[Math.min(pick, days.length - 1)];
   const label = (d: string, i: number) => (i === 0 ? 'Today' : new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' }));
   const plan = planForRole(pick === 0 ? feel : 'good', sel.role);
+  const title = fromCoach ? 'Until your next outing' : 'Until your next bullpen';
   return (
-    <section aria-label="Until your next bullpen">
-      <h2>Until your next bullpen</h2>
-      <div className="cycle" role="tablist">
-        {days.map((d, i) => (
-          <button key={d.date} role="tab" aria-selected={i === pick} className={`cycle-day ${i === pick ? 'on' : ''} role-${d.role}`} onClick={() => setPick(i)}>
-            <span className="cycle-when">{label(d.date, i)}</span>
-            <span className="cycle-what">{ROLE_LABEL[d.role]}</span>
-          </button>
-        ))}
-      </div>
-      {pick > 0 && <p className="hint">This is the plan if your arm feels good that day. Check in that morning and it changes if it doesn&rsquo;t.</p>}
-      <PlanView plan={plan} feel={pick === 0 ? feel : 'good'} day={null} onReset={() => setPick(0)} resetLabel="Back to today" hideReset={pick === 0} />
-    </section>
+    <>
+      {fromCoach && gamePlan && <RoadToGame gp={gamePlan} />}
+      <section aria-label={title}>
+        <h2>{title}</h2>
+        <div className="cycle" role="tablist">
+          {days.map((d, i) => (
+            <button key={d.date} role="tab" aria-selected={i === pick} className={`cycle-day ${i === pick ? 'on' : ''} role-${d.role}`} onClick={() => setPick(i)}>
+              <span className="cycle-when">{label(d.date, i)}</span>
+              <span className="cycle-what">{ROLE_LABEL[d.role]}</span>
+            </button>
+          ))}
+        </div>
+        {pick > 0 && <p className="hint">This is the plan if your arm feels good that day. Check in that morning and it changes if it doesn&rsquo;t.</p>}
+        {sel.throwing && (pick > 0 || feel === 'good') && <p className="panel throw-line"><strong>{sel.throwing}</strong></p>}
+        <PlanView plan={plan} feel={pick === 0 ? feel : 'good'} day={null} onReset={() => setPick(0)} resetLabel="Back to today" hideReset={pick === 0} />
+      </section>
+    </>
   );
 }
 

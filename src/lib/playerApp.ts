@@ -6,6 +6,7 @@ import type { LabDB } from '../db';
 import type { Athlete, PitchRecord, PitchSession } from '../types';
 import { boiseDate, pool, saveCheckIn } from './bullpen';
 import { SYNC_PUBLIC_KEY, SYNC_URL, ensureTeamKey } from './sync';
+import { gamePlanFor, type GamePlan } from './gamePlan';
 
 export const LOGIN_DOMAIN = 'accounts.meridian-pitching-lab.app';
 
@@ -19,6 +20,7 @@ export interface RemotePlayer {
   focus: string[];
   trainer_program: string[];
   trainer_note: string;
+  game_plan?: GamePlan | null;
   active: boolean;
 }
 export interface RemoteCheckin { id: string; player_id: string; day: string; arm_scale: number | null; areas: string[]; flag: '' | 'pain' | 'restriction'; created_at: string }
@@ -175,7 +177,7 @@ function shiftDays(day: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export interface SyncResult { checkins: number; bullpens: number; focus: number }
+export interface SyncResult { checkins: number; bullpens: number; focus: number; plans: number }
 
 /**
  * One round trip: brings players' new check-ins onto this phone (they then show in Practice like any check-in),
@@ -187,7 +189,7 @@ export async function syncPlayers(db: LabDB): Promise<SyncResult> {
   const byId = new Map(players.map((p) => [p.id, p]));
   const byLocal = new Map(players.map((p) => [p.local_id, p]));
   const today = boiseDate();
-  const out: SyncResult = { checkins: 0, bullpens: 0, focus: 0 };
+  const out: SyncResult = { checkins: 0, bullpens: 0, focus: 0, plans: 0 };
 
   // Players' check-ins from the last three days.
   const rows = must(await sb.from('player_checkins').select('*').gte('day', shiftDays(today, -3)).order('created_at')) as RemoteCheckin[];
@@ -229,6 +231,19 @@ export async function syncPlayers(db: LabDB): Promise<SyncResult> {
     out.focus++;
   }
 
+  // Each pitcher's game readiness plan, after his check-ins above are in. Sent only when it changes.
+  const depth = await db.depth.get('main');
+  for (const a of athletes) {
+    if (!a) continue;
+    const p = byLocal.get(a.id)!;
+    const plan = await gamePlanFor(db, a, today, depth);
+    const stamp = JSON.stringify(plan);
+    if (sent[`g:${p.id}`] === stamp) continue;
+    must(await sb.from('players').update({ game_plan: plan }).eq('id', p.id));
+    sent[`g:${p.id}`] = stamp;
+    out.plans++;
+  }
+
   localStorage.setItem(SENT, JSON.stringify(sent));
   localStorage.setItem('playerApp.lastSync', new Date().toISOString());
   return out;
@@ -244,7 +259,7 @@ export const player = {
     const sb = client('player');
     const { data } = await sb.auth.getSession();
     if (!data.session) return null;
-    const row = must(await sb.from('players').select('id, local_id, first_name, last_name, username, arm_permission, focus, trainer_program, trainer_note, active').eq('user_id', data.session.user.id).maybeSingle());
+    const row = must(await sb.from('players').select('id, local_id, first_name, last_name, username, arm_permission, focus, trainer_program, trainer_note, game_plan, active').eq('user_id', data.session.user.id).maybeSingle());
     if (!row) return null;
     const r = row as RemotePlayer;
     return { ...r, focus: r.focus ?? [], trainer_program: r.trainer_program ?? [], trainer_note: r.trainer_note ?? '' };

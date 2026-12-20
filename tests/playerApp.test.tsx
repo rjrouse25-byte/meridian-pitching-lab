@@ -58,10 +58,10 @@ import { seedFictional } from '../src/lib/seed';
 import { BLANK_SETUP, emptyPlan, loadDay } from '../src/lib/bullpen';
 import { summarizeDay, syncPlayers } from '../src/lib/playerApp';
 import { PlanPage } from '../src/plan/PlanPage';
-import { planForRole, schedule } from '../src/plan/cycle';
+import { addDays, planForRole, schedule } from '../src/plan/cycle';
 
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Boise' }).format(new Date());
-const P1 = { id: 'p1', user_id: 'u1', local_id: 'L1', first_name: 'Avery', last_name: 'Stone', username: 'averys', arm_permission: true, focus: ['Stay tall'], trainer_program: [] as string[], trainer_note: '', active: true };
+const P1: Record<string, unknown> = { id: 'p1', user_id: 'u1', local_id: 'L1', first_name: 'Avery', last_name: 'Stone', username: 'averys', arm_permission: true, focus: ['Stay tall'], trainer_program: [] as string[], trainer_note: '', active: true };
 
 beforeEach(() => {
   server.tables = { users: [{ id: 'u1', email: 'averys@accounts.meridian-pitching-lab.app', password: 'abcd-efgh' }], players: [{ ...P1 }], player_checkins: [], player_bullpens: [] };
@@ -122,6 +122,25 @@ describe('player app', () => {
 });
 
 describe('trainer program', () => {
+  it('follows the coach\u2019s game readiness plan: road to a full game and what to throw each day', async () => {
+    const plus = (n: number) => addDays(today, n);
+    server.tables.players[0].game_plan = {
+      made: today, state: 'building', built: 30, target: 85, fullBy: plus(20),
+      next: { date: plus(2), pitches: 40 }, road: [{ date: plus(2), pitches: 40 }, { date: plus(6), pitches: 50 }],
+      week: [{ date: today, kind: 'catch' }, { date: plus(1), kind: 'light' }, { date: plus(2), kind: 'outing' }, { date: plus(3), kind: 'recovery' }],
+    };
+    server.session = { user: { id: 'u1' }, access_token: 't' };
+    server.tables.player_checkins.push({ id: 'k0', player_id: 'p1', day: today, arm_scale: 1, areas: [], flag: '', created_at: new Date().toISOString() });
+    const user = userEvent.setup();
+    render(<PlanPage />);
+    expect(await screen.findByText('Road to a full game')).toBeTruthy();
+    expect(screen.getByText('Until your next outing')).toBeTruthy();
+    expect(screen.getByText(/catch play out to 90 to 120 feet/)).toBeTruthy();
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
+    await user.click(screen.getAllByRole('tab')[2]);
+    expect(screen.getByText(/Throw: 40 pitches/)).toBeTruthy();
+  });
+
   it('replaces the regular plan with the trainer\u2019s exercises, but pain still stops everything', async () => {
     server.tables.players[0].trainer_program = ['Side-lying ER 3x15', 'Wrist flexion 3x15'];
     server.tables.players[0].trainer_note = 'Every day until I see you Wednesday';
@@ -160,7 +179,7 @@ describe('coach phone sync', () => {
     ]);
 
     const r1 = await syncPlayers(db);
-    expect(r1).toEqual({ checkins: 1, bullpens: 1, focus: 1 });
+    expect(r1).toEqual({ checkins: 1, bullpens: 1, focus: 1, plans: 1 });
     const day = await loadDay(db, a.id, today);
     expect(day.gate.canThrow).toBe(false);
     expect(day.concerns.some((c) => c.kind === 'pain' && c.blocking)).toBe(true);
@@ -168,9 +187,14 @@ describe('coach phone sync', () => {
     expect(pen.summary).toMatchObject({ live: true, thrown: 2, targets: 1, scored: 2, highMph: 72 });
     expect(pen.summary.motions).toHaveLength(2);
     expect(server.tables.players[0].focus).toEqual(['Finish over the front leg']);
+    // His game readiness plan goes too: stopped by the pain check-in, and only numbers and day types, no health text.
+    const gp = server.tables.players[0].game_plan as { state: string; week: Array<{ kind: string }> };
+    expect(gp.state).toBe('stopped');
+    expect(gp.week.every((d) => d.kind === 'stop')).toBe(true);
+    expect(JSON.stringify(gp)).not.toMatch(/pain|trainer|concern/i);
 
     // Running again changes nothing.
-    expect(await syncPlayers(db)).toEqual({ checkins: 0, bullpens: 0, focus: 0 });
+    expect(await syncPlayers(db)).toEqual({ checkins: 0, bullpens: 0, focus: 0, plans: 0 });
     // A new pitch sends the bullpen again.
     await db.pitches.add({ id: 's1:3', sessionId: 's1', athleteId: a.id, date: today, seq: 3, pitchType: 'Fastball', call: 'Z', mph: 74, source: 'live', at, start: 'Windup' });
     expect((await syncPlayers(db)).bullpens).toBe(1);

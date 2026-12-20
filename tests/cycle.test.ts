@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextBullpen, planForRole, schedule } from '../src/plan/cycle';
+import { daysFromGamePlan, nextBullpen, planForRole, schedule } from '../src/plan/cycle';
 import { bandSeries } from '../src/plan/plans';
 
 // 2026-12-19 is a Saturday, 2026-12-23 a Wednesday.
@@ -53,5 +53,35 @@ describe('bullpen to bullpen', () => {
       const text = JSON.stringify(planForRole(f, r)).toLowerCase().replace('no max-distance', '');
       for (const bad of ['weighted', 'plyo', 'pulldown', 'run and gun', 'run-and-gun', 'max-distance', 'max distance', 'crow hop']) expect(text).not.toContain(bad);
     }
+  });
+});
+
+describe('days from the coach\u2019s game readiness plan', () => {
+  const gp = {
+    made: '2026-12-20', state: 'building' as const,
+    next: { date: '2026-12-23', pitches: 35 },
+    road: [{ date: '2026-12-23', pitches: 35 }, { date: '2026-12-27', pitches: 45 }],
+    week: [
+      { date: '2026-12-20', kind: 'off' as const }, { date: '2026-12-21', kind: 'catch' as const }, { date: '2026-12-22', kind: 'light' as const },
+      { date: '2026-12-23', kind: 'outing' as const }, { date: '2026-12-24', kind: 'recovery' as const },
+    ],
+  };
+
+  it('runs today through his next outing with what to throw each day', () => {
+    const days = daysFromGamePlan(gp, '2026-12-20')!;
+    expect(days.map((d) => d.role)).toEqual(['off', 'strength', 'prep', 'bullpen']);
+    expect(days[3].throwing).toMatch(/35 pitches/);
+    expect(days[0].throwing).toMatch(/No throwing/);
+  });
+
+  it('falls back to the practice-day guess when the plan is old, missing or stopped', () => {
+    expect(daysFromGamePlan(gp, '2026-12-25')).toBeNull();
+    expect(daysFromGamePlan(null, '2026-12-20')).toBeNull();
+    expect(daysFromGamePlan({ ...gp, state: 'stopped' }, '2026-12-20')).toBeNull();
+  });
+
+  it('an off day still gets its own plan, and pain still stops it', () => {
+    expect(planForRole('good', 'off').headline).toMatch(/Rest day/);
+    expect(planForRole('pain', 'off').stop).toBe(true);
   });
 });

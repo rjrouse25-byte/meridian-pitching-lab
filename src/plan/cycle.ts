@@ -2,7 +2,7 @@
 // The plans themselves are the fixed, draft routine in plans.ts; this only decides which one each day gets.
 import { EX, PLANS_BY_FEEL, PAIN_PLAN, mobility, armWarmup, type Feel, type Plan } from './plans';
 
-export type Role = 'bullpen' | 'recover' | 'strength' | 'prep';
+export type Role = 'bullpen' | 'recover' | 'strength' | 'prep' | 'off';
 
 /** Offseason bullpen days: Wednesday and Saturday practices. */
 export const PRACTICE_DAYS = [3, 6];
@@ -12,6 +12,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   recover: 'Recovery',
   strength: 'Strength',
   prep: 'Get ready',
+  off: 'Off',
 };
 
 const dt = (d: string) => new Date(`${d}T12:00:00Z`);
@@ -32,7 +33,7 @@ function previousBullpen(today: string, practice = PRACTICE_DAYS): string {
   return addDays(today, -1);
 }
 
-export interface PlanDay { date: string; role: Role }
+export interface PlanDay { date: string; role: Role; /** From the coach's game readiness plan: what to throw that day. */ throwing?: string }
 
 /**
  * Every day from today through his next bullpen. The day after a bullpen is recovery, the day before the next one
@@ -101,5 +102,40 @@ export function planForRole(feel: Feel, role: Role): Plan {
   if (role === 'bullpen') return PLANS_BY_FEEL[feel].throw;
   if (role === 'strength') return PLANS_BY_FEEL[feel].lift;
   if (role === 'recover') return RECOVER[feel];
+  if (role === 'off') return PLANS_BY_FEEL[feel].off;
   return PREP[feel];
+}
+
+/** The coach's game readiness plan, as the player's phone receives it. */
+export interface GamePlanDays {
+  made: string;
+  state: 'stopped' | 'catch-play' | 'building' | 'holding' | 'full';
+  next: { date: string; pitches: number } | null;
+  road: Array<{ date: string; pitches: number }>;
+  week: Array<{ date: string; kind: 'outing' | 'recovery' | 'catch' | 'light' | 'off' | 'stop' }>;
+}
+
+const KIND_ROLE: Record<Exclude<GamePlanDays['week'][number]['kind'], 'stop'>, Role> = { outing: 'bullpen', recovery: 'recover', light: 'prep', catch: 'strength', off: 'off' };
+
+/**
+ * His own days from the coach's plan, today through his next outing (at most 7 days). Null when there is no plan
+ * from the last 3 days, or the plan is stopped (then the stop plan shows instead).
+ */
+export function daysFromGamePlan(gp: GamePlanDays | null | undefined, today: string): PlanDay[] | null {
+  if (!gp || gp.state === 'stopped' || gp.made > today || gap(gp.made, today) > 3) return null;
+  const week = gp.week.filter((d) => d.date >= today);
+  if (!week.length || week[0].date !== today) return null;
+  const out: PlanDay[] = [];
+  for (const d of week) {
+    if (d.kind === 'stop') return null;
+    const size = gp.road.find((m) => m.date === d.date)?.pitches ?? (gp.next?.date === d.date ? gp.next.pitches : null);
+    const throwing = d.kind === 'outing' ? (size ? `Throw: ${size} pitches, after your check-in.` : 'Throw: your planned bullpen or game.')
+      : d.kind === 'recovery' ? 'Throw: light catch play, 10 to 15 minutes.'
+        : d.kind === 'light' ? 'Throw: light catch play, short distance.'
+          : d.kind === 'catch' ? 'Throw: catch play out to 90 to 120 feet on a line.'
+            : 'No throwing today.';
+    out.push({ date: d.date, role: KIND_ROLE[d.kind], throwing });
+    if (d.kind === 'outing') break;
+  }
+  return out;
 }
