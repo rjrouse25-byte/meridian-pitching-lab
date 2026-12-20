@@ -6,6 +6,7 @@ import { boiseDate, prettyDate } from '../lib/bullpen';
 import { findSpot, normalize, type DepthChart } from '../lib/depth';
 import { fullLength, legalMax, readiness, type GameTeam, type Readiness as R } from '../lib/readiness';
 import type { Athlete } from '../types';
+import { pullReports, surveyKey, surveyLink } from '../lib/survey';
 
 const STATE_ORDER: Record<R['state'], number> = { stopped: 0, holding: 1, 'catch-play': 2, building: 3, full: 4 };
 
@@ -67,6 +68,7 @@ export function Readiness() {
         against his level's season limit (varsity 110, sub-varsity 85). The line marks the limit until April 1 (88 and 70).
         Pain or an open concern stops the build. Nothing here is a clearance.
       </p>
+      <SurveyPanel />
       {!rows ? <p>Loading…</p> : rows.length === 0 ? <p className="empty">No pitchers yet.</p> : (
         <ul className="rlist">
           {rows.map(({ athlete: a, team, r }) => (
@@ -185,5 +187,45 @@ export function ReadinessDetail({ id }: { id: string }) {
         {msg && <p className="saved" role="status">{msg}</p>}
       </section>
     </div>
+  );
+}
+
+/** The weekly throwing check players open from GameChanger. Their answers land here on their own. */
+function SurveyPanel() {
+  const [link, setLink] = useState<string | null>(null);
+  const [msg, setMsg] = useState('');
+  const base = window.location.href.split('#')[0];
+  const has = !!surveyKey();
+  async function get(fresh = false) {
+    setMsg('');
+    try {
+      const l = await surveyLink(db, base, fresh);
+      setLink(l);
+      if (navigator.share) await navigator.share({ title: 'Throwing check', text: 'Tap the days you threw this week:', url: l }).catch(() => undefined);
+      else if (navigator.clipboard) { await navigator.clipboard.writeText(l); setMsg('Link copied. Paste it into a GameChanger message.'); }
+    } catch {
+      setMsg('Could not reach the server. Try again with a signal.');
+    }
+  }
+  async function check() {
+    try {
+      const n = await pullReports(db);
+      setMsg(n ? `${n} new report${n === 1 ? '' : 's'} added.` : 'No new reports.');
+    } catch {
+      setMsg('Could not reach the server. Try again with a signal.');
+    }
+  }
+  return (
+    <section className="panel">
+      <h2>Player throwing check</h2>
+      <p className="hint">A link players open from GameChanger: they pick their name, tap the days they threw and add any outing elsewhere. Their answers add throwing days here automatically. The server keeps only player codes, dates and pitch counts, never pain answers.</p>
+      <div className="row">
+        <button className="btn primary" onClick={() => get(false)}>{has ? 'Share the link' : 'Make the link'}</button>
+        {has && <button className="btn" onClick={check}>Check for reports</button>}
+        {has && <button className="btn ghost" onClick={() => get(true)}>New link (old one stops)</button>}
+      </div>
+      {link && <p className="hint" style={{ wordBreak: 'break-all' }}>{link}</p>}
+      {msg && <p className="saved" role="status">{msg}</p>}
+    </section>
   );
 }

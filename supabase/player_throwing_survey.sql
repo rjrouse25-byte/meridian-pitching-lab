@@ -1,0 +1,6 @@
+-- Applied to the "Meridian Pitching Lab" Supabase project on Dec 20, 2026 (migration player_throwing_survey).
+-- Kept here for the record. See src/lib/survey.ts for the client.
+-- Table throw_reports: player code, dates thrown, one outing's pitches and kind. No pain or health answers.
+-- RPCs: make_survey_key(team_key) rotates the survey key; survey_roster(survey_key) returns the short name list;
+-- push_report(survey_key, ...) is write-only and checks dates are within the last week;
+-- pull_reports(team_key, since) is for the pitching coach's phone only.

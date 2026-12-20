@@ -17,6 +17,8 @@ import { ImportHelper } from './pages/ImportHelper';
 import { PrintCards } from './pages/PrintCards';
 import { Progress } from './pages/Progress';
 import { Readiness, ReadinessDetail } from './pages/Readiness';
+import { Survey } from './pages/Survey';
+import { pullReports } from './lib/survey';
 import { Roster } from './pages/Roster';
 import { Settings } from './pages/Settings';
 import { Trainer } from './pages/Trainer';
@@ -57,6 +59,15 @@ export function App() {
   else if (route.startsWith('/intake')) page = <Intake />;
   else if (route.startsWith('/settings')) page = <Settings />;
   else page = <Roster />;
+
+  // A player's phone: the weekly throwing check only.
+  if (path === '/survey') {
+    return (
+      <div className="app helper-app">
+        <main><Survey query={query} /></main>
+      </div>
+    );
+  }
 
   // A helper's phone: charting only, no roster tabs.
   if (path === '/helper') {
@@ -119,6 +130,7 @@ function HelperSync() {
       busy = true;
       void pushRoster(db).catch(() => undefined)
         .then(() => pullHelperCards(db)).catch(() => undefined)
+        .then(() => pullReports(db)).catch(() => undefined)
         .finally(() => { busy = false; });
     };
     go();
