@@ -276,6 +276,19 @@ a.btn { text-decoration: none; }
 .sync-line.ok { background: #e7f4ec; color: var(--ok); }
 .sync-line.wait { background: var(--private); color: var(--warn); }
 
+/* Player app */
+.plan { padding-bottom: calc(env(safe-area-inset-bottom) + 90px); }
+.signin { max-width: 420px; margin: 8vh auto 0; }
+.signin h1 { margin-bottom: 12px; }
+.focus { border-color: var(--accent); }
+.big-line { font-size: 20px; font-weight: 700; margin: 0; }
+.big-list { font-size: 18px; font-weight: 700; margin: 0; padding-left: 22px; }
+.checked { margin: 12px 0; }
+.day-picks { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.pen-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0; }
+.pen-stats div { display: flex; flex-direction: column; background: var(--bg); border-radius: 10px; padding: 10px; }
+.pen-stats strong { font-size: 20px; }
+.pen-stats span { font-size: 13px; color: var(--muted); }
 /* Chart: one strip of today's pitchers, tap to switch */
 .pstrip { display: flex; gap: 6px; overflow-x: auto; position: sticky; top: 0; z-index: 6; background: var(--bg); padding: calc(env(safe-area-inset-top) + 4px) 0 8px; margin-top: -8px; scrollbar-width: none; }
 .pstrip::-webkit-scrollbar { display: none; }
@@ -372,3 +385,12 @@ a.btn { text-decoration: none; }
 .move-row { font-weight: 700; font-size: 15px; padding-right: 4px; }
 .move-cell { min-height: 56px; padding: 6px 4px; font-size: 14px; }
 .move-cell.on { background: var(--navy); border-color: var(--navy); color: var(--maize); opacity: 1; }
+.type-lines { margin: 6px 0 0; padding-left: 18px; font-size: 15px; } .type-lines li { margin-bottom: 4px; }
+.cycle { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-bottom: 12px; }
+.cycle-day { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 12px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; min-height: 56px; }
+.cycle-day.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.cycle-when { font-size: 13px; font-weight: 700; }
+.cycle-what { font-size: 12px; }
+.panel.trainer { border-color: var(--accent); }
+.panel.road .road-steps { margin: 0.25rem 0 0.5rem; padding-left: 1.2rem; }
+.panel.throw-line { margin: 0.5rem 0; }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { db } from './db';
+import { PlayerSync } from './components/PlayerApp';
 import { pullHelperCards, pushRoster, teamKey } from './lib/sync';
 import { useHashRoute } from './components/common';
 import { Messages } from './pages/Messages';
@@ -74,6 +75,7 @@ export function App() {
     <div className="app">
       <UpdateBanner />
       <HelperSync />
+      <PlayerSync />
       <main>{page}</main>
       <nav className="tabs" aria-label="Sections">
         {TABS.map(([path, label, icon]) => (
