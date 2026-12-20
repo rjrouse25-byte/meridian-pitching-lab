@@ -107,9 +107,9 @@ export const PLANS_BY_FEEL: Record<Exclude<Feel, 'pain'>, Record<DayKind, Plan>>
       ],
     },
     off: {
-      headline: 'Rest day. Nothing required.',
-      say: ['If you want to move, the four mobility exercises are fine.'],
-      blocks: [{ title: 'Optional', items: mobility }],
+      headline: 'No throwing today. Just your 10-minute daily arm care.',
+      say: ['Every day, even off days: keeps the arm moving without tiring it.'],
+      blocks: [{ title: 'Daily arm care', note: 'About 10 minutes. Lightest band, one easy round.', items: [EX.dynamic, ...mobility, ...bandSeries.map((x) => ({ ...x, dose: '10' }))] }],
     },
   },
   tired: {
@@ -130,9 +130,9 @@ export const PLANS_BY_FEEL: Record<Exclude<Feel, 'pain'>, Record<DayKind, Plan>>
       ],
     },
     off: {
-      headline: 'Rest day. Let your arm recover.',
-      say: ['If you want to move, the four mobility exercises are fine.', 'Check in again before your next practice.'],
-      blocks: [{ title: 'Optional', items: mobility }],
+      headline: 'No throwing. Easy daily arm care.',
+      say: ['Check in again before your next practice.'],
+      blocks: [{ title: 'Daily arm care', note: 'About 8 minutes. Lightest band, slow and easy.', items: [...mobility, EX.lightEr] }],
     },
   },
   sore: {

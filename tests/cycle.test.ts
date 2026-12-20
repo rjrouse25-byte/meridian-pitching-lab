@@ -81,7 +81,8 @@ describe('days from the coach\u2019s game readiness plan', () => {
   });
 
   it('an off day still gets its own plan, and pain still stops it', () => {
-    expect(planForRole('good', 'off').headline).toMatch(/Rest day/);
+    expect(planForRole('good', 'off').headline).toMatch(/daily arm care/);
+    for (const f of ['good', 'tired', 'sore'] as const) for (const r of ['bullpen', 'recover', 'strength', 'prep', 'off'] as const) expect(planForRole(f, r).blocks.flatMap((b) => b.items).length).toBeGreaterThan(0);
     expect(planForRole('pain', 'off').stop).toBe(true);
   });
 });
