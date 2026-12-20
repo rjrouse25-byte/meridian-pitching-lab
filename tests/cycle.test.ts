@@ -22,6 +22,13 @@ describe('bullpen to bullpen', () => {
     expect(schedule('2026-12-20', '2026-11-01')[0].role).toBe('recover');
   });
 
+  it('throwing drills only on a Good day', () => {
+    const items = (f: 'good' | 'tired' | 'sore', r: 'prep' | 'bullpen') => planForRole(f, r).blocks.flatMap((b) => b.items);
+    expect(items('good', 'prep').some((x) => x.drill)).toBe(true);
+    expect(items('good', 'bullpen').some((x) => x.drill)).toBe(true);
+    for (const f of ['tired', 'sore'] as const) for (const r of ['prep', 'bullpen'] as const) expect(items(f, r).some((x) => x.drill)).toBe(false);
+  });
+
   it('a higher check-in number gets a lighter version of the same day, and pain stops every day', () => {
     expect(planForRole('good', 'prep').blocks[0].items.some((x) => x.band)).toBe(true);
     expect(planForRole('sore', 'prep').blocks.flatMap((b) => b.items).some((x) => x.band)).toBe(false);

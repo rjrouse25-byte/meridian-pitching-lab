@@ -21,7 +21,7 @@ export const DAYS: Array<{ id: DayKind; label: string; hint: string }> = [
   { id: 'off', label: 'Off day', hint: 'No practice, no lifting' },
 ];
 
-export interface Exercise { id: string; name: string; how: string; dose?: string; band?: boolean }
+export interface Exercise { id: string; name: string; how: string; dose?: string; band?: boolean; /** A throwing drill: only on a Good day. */ drill?: boolean }
 
 export const EX: Record<string, Exercise> = {
   openBooks: { id: 'openBooks', name: 'Open books', how: 'Lie on your side, knees bent, and rotate your top arm open. Both sides.' },
@@ -31,6 +31,8 @@ export const EX: Record<string, Exercise> = {
   bandEr: { id: 'bandEr', name: 'Band external rotation', how: 'Arm at your side, then arm out at 90 degrees.', band: true },
   bandRowYT: { id: 'bandRowYT', name: 'Band rows, Y and T raises', how: 'Squeeze your shoulder blades back and down.', band: true },
   pushUpPlus: { id: 'pushUpPlus', name: 'Push-up plus or wall slides', how: 'Push all the way through at the top.' },
+  rocker: { id: 'rocker', name: 'Rocker throws', how: 'Feet apart facing your partner, rock your weight back and forward, then throw. Regular baseball, catch-play effort.', drill: true },
+  walkingWindup: { id: 'walkingWindup', name: 'Walking windups', how: 'Take a few walking steps into your delivery and throw. Regular baseball, catch-play effort.', drill: true },
   catchPlay: { id: 'catchPlay', name: 'Catch play', how: 'Start short and build out to today\u2019s planned distance. Only as far as you can throw without strain.' },
   lightEr: { id: 'lightEr', name: 'Light band external rotation', how: 'Easy, just to cool down.', band: true },
   stretchAgain: { id: 'stretchAgain', name: 'Back-of-shoulder stretch and open books', how: 'Same as the warm-up.' },
@@ -74,7 +76,7 @@ export const PLANS_BY_FEEL: Record<Exclude<Feel, 'pain'>, Record<DayKind, Plan>>
       headline: 'Full arm care, then throw your planned work.',
       say: [],
       blocks: [
-        { title: 'Before throwing', note: 'About 12 minutes.', items: [...armWarmup, EX.catchPlay] },
+        { title: 'Before throwing', note: 'About 15 minutes.', items: [...armWarmup, EX.catchPlay, EX.rocker, EX.walkingWindup] },
         { title: 'Throwing', note: 'Throw what your coach planned for today. If anything starts to hurt, stop and tell your coach.', items: [] },
         { title: 'After throwing', note: 'About 5 minutes. Ice only if you want it.', items: afterThrowing },
       ],

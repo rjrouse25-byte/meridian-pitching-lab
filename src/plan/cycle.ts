@@ -81,7 +81,7 @@ const PREP: Record<Exclude<Feel, 'pain'>, Plan> = {
   good: {
     headline: 'Get ready for your bullpen.',
     say: ['Full arm care, then easy catch play. Nothing hard today.'],
-    blocks: [{ title: 'Arm care', note: 'About 12 minutes.', items: [...armWarmup, easyCatch] }],
+    blocks: [{ title: 'Arm care', note: 'About 15 minutes. Nothing hard today.', items: [...armWarmup, easyCatch, EX.rocker, EX.walkingWindup] }],
   },
   tired: {
     headline: 'Get ready, easy.',
