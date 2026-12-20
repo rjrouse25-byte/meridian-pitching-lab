@@ -151,6 +151,8 @@ export interface CheckIn {
   areas?: string[]; // where he feels it, only when the number is above 0
   flag?: '' | 'pain' | 'restriction'; // pain or a restriction: no throwing, hold, athletic trainer
   note: string;
+  /** Set when the player checked in on his own phone. */
+  remoteId?: string;
   // Fields from the first version of the check-in, kept so older records still read correctly.
   armFeel?: ArmFeel;
   restriction?: Restriction;

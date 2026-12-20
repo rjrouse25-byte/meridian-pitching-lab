@@ -1,3 +1,4 @@
+import { PlayerAppPanel } from '../components/PlayerApp';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { db, displayName, newId } from '../db';
@@ -167,6 +168,8 @@ export function AthleteForm({ id }: { id: string }) {
           </table>
         </section>
       )}
+
+      {!isNew && stored && <PlayerAppPanel athlete={stored} />}
 
       {!isNew && intakes && intakes.length > 0 && (
         <section className="panel">

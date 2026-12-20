@@ -144,3 +144,19 @@ export function planFor(feel: Feel, day: DayKind | null): Plan | null {
   if (!day) return null;
   return PLANS[feel][day];
 }
+
+/** Same places as the coach's check-in. */
+export const AREAS = ['Shoulder', 'Elbow', 'Forearm', 'Biceps', 'Back', 'Other'];
+
+/**
+ * Which arm care version a 0 to 10 check-in gets. DRAFT thresholds for the athletic trainer to approve:
+ * 0 to 2 the full routine, 3 to 4 the light version, 5 or more mobility only. Pain or a restriction: stop.
+ * This only picks among the fixed plans above. It is never a clearance to throw.
+ */
+export function feelFromCheckIn(scale: number | null, flag: '' | 'pain' | 'restriction'): Feel {
+  if (flag) return 'pain';
+  if (scale === null) return 'good';
+  if (scale <= 2) return 'good';
+  if (scale <= 4) return 'tired';
+  return 'sore';
+}

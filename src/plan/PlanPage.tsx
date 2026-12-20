@@ -1,70 +1,280 @@
-import { useState } from 'react';
-import { DAYS, FEELS, PLAN_STATUS, planFor, type DayKind, type Feel, type Plan } from './plans';
+import { useCallback, useEffect, useState } from 'react';
+import { player, type BullpenSummary, type RemoteCheckin, type RemotePlayer } from '../lib/playerApp';
+import { AREAS, DAYS, FEELS, PLAN_STATUS, feelFromCheckIn, planFor, type DayKind, type Feel, type Plan } from './plans';
 
-// The player-facing daily plan. No login, no names, and nothing is saved or sent anywhere.
+/** Today's date in Boise, the same calendar the coach's phone uses. */
+export function boiseDay(d: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Boise', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+
+// The player app. Signed in: two-tap arm check-in, today's plan and focus, and his own bullpens.
+// Not signed in: arm care by how his arm feels, with nothing saved.
 export function PlanPage() {
-  const [feel, setFeel] = useState<Feel | null>(null);
-  const [day, setDay] = useState<DayKind | null>(null);
-  const plan = feel ? planFor(feel, day) : null;
-  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  const [me, setMe] = useState<RemotePlayer | null | undefined>(undefined);
+  const [guest, setGuest] = useState(false);
+  const [error, setError] = useState('');
 
-  function reset() {
-    setFeel(null);
-    setDay(null);
-    if (!navigator.userAgent.includes('jsdom')) window.scrollTo(0, 0);
-  }
+  const refresh = useCallback(async () => {
+    try {
+      setMe(await player.me());
+    } catch (e) {
+      setError(navigator.onLine ? (e as Error).message : 'No connection. Your plan still works below.');
+      setMe(null);
+    }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
 
   return (
     <div className="app plan">
-      {PLAN_STATUS === 'draft' && (
-        <p className="draft-banner" role="note">Draft for coach review. Not for players yet.</p>
+      {PLAN_STATUS === 'draft' && <p className="draft-banner" role="note">Arm care is a draft for coach review.</p>}
+      {error && <p className="error">{error}</p>}
+      {me === undefined && <p className="hint">Loading&hellip;</p>}
+      {me && <PlayerHome me={me} onSignOut={async () => { await player.signOut(); setGuest(false); await refresh(); }} />}
+      {me === null && !guest && <SignIn onDone={refresh} onGuest={() => setGuest(true)} />}
+      {me === null && guest && (
+        <>
+          <header className="page-head"><h1>Today&rsquo;s arm care</h1><button className="btn ghost" onClick={() => setGuest(false)}>Sign in</button></header>
+          <p className="hint">Not signed in. Nothing is saved.</p>
+          <PlanFlow />
+        </>
       )}
-      <header className="page-head"><div><h1>Today&rsquo;s arm plan</h1><p className="hint">{today}</p></div></header>
-
-      {!feel && (
-        <section aria-labelledby="q-feel">
-          <h2 id="q-feel">How does your arm feel today?</h2>
-          <div className="stack">
-            {FEELS.map((f) => (
-              <button key={f.id} className={`btn big choose feel-${f.id}`} onClick={() => setFeel(f.id)}>
-                <span className="pick-label">{f.label}</span>
-                <span className="pick-hint">{f.hint}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {feel && !plan && (
-        <section aria-labelledby="q-day">
-          <p className="hint">Arm: <strong>{FEELS.find((f) => f.id === feel)!.label}</strong> <button className="btn ghost" onClick={reset}>Change</button></p>
-          <h2 id="q-day">What kind of day is it?</h2>
-          <div className="stack">
-            {DAYS.map((d) => (
-              <button key={d.id} className="btn big choose" onClick={() => setDay(d.id)}>
-                <span className="pick-label">{d.label}</span>
-                <span className="pick-hint">{d.hint}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {plan && feel && <PlanView plan={plan} feel={feel} day={day} onReset={reset} />}
-
       <footer className="hint plan-foot">
-        This page doesn&rsquo;t save your answers or know who you are. It is not medical advice or a medical clearance. If something hurts, tell your coach and the athletic trainer.
+        This app is not medical advice or a medical clearance. If something hurts, stop and tell your coach and the athletic trainer.
       </footer>
     </div>
   );
 }
 
-function PlanView({ plan, feel, day, onReset }: { plan: Plan; feel: Feel; day: DayKind | null; onReset: () => void }) {
-  const feelLabel = FEELS.find((f) => f.id === feel)!.label;
+function SignIn({ onDone, onGuest }: { onDone: () => Promise<void>; onGuest: () => void }) {
+  const [name, setName] = useState('');
+  const [pw, setPw] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  return (
+    <form className="stack signin" onSubmit={async (e) => {
+      e.preventDefault();
+      setBusy(true);
+      setError('');
+      try {
+        await player.signIn(name, pw);
+        await onDone();
+      } catch (err) {
+        setError((err as Error).message);
+      } finally {
+        setBusy(false);
+      }
+    }}>
+      <h1>Meridian Pitching</h1>
+      <label>Username<input autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={name} onChange={(e) => setName(e.target.value)} required /></label>
+      <label>Password<input type="password" autoComplete="current-password" autoCapitalize="none" value={pw} onChange={(e) => setPw(e.target.value)} required /></label>
+      {error && <p className="error" role="alert">{error}</p>}
+      <button className="btn primary big" disabled={busy}>{busy ? 'Signing in\u2026' : 'Sign in'}</button>
+      <p className="hint">Your coach sends you your username and password. You stay signed in.</p>
+      <button type="button" className="btn ghost" onClick={onGuest}>Arm care without signing in</button>
+    </form>
+  );
+}
+
+function PlayerHome({ me, onSignOut }: { me: RemotePlayer; onSignOut: () => void }) {
+  const [tab, setTab] = useState<'today' | 'bullpens'>('today');
+  return (
+    <>
+      <header className="page-head">
+        <h1>Hi {me.first_name}</h1>
+        <button className="btn ghost" onClick={onSignOut}>Sign out</button>
+      </header>
+      {tab === 'today' ? <Today me={me} /> : <Bullpens me={me} />}
+      <nav className="tabs" aria-label="Sections">
+        <a href="#today" className={tab === 'today' ? 'on' : ''} aria-current={tab === 'today' ? 'page' : undefined} onClick={(e) => { e.preventDefault(); setTab('today'); }}>Today</a>
+        <a href="#bullpens" className={tab === 'bullpens' ? 'on' : ''} aria-current={tab === 'bullpens' ? 'page' : undefined} onClick={(e) => { e.preventDefault(); setTab('bullpens'); }}>My bullpens</a>
+      </nav>
+    </>
+  );
+}
+
+function Today({ me }: { me: RemotePlayer }) {
+  const day = boiseDay();
+  const [todays, setTodays] = useState<RemoteCheckin[] | null>(me.arm_permission ? null : []);
+  const [again, setAgain] = useState(false);
+  const load = useCallback(async () => {
+    if (!me.arm_permission) return;
+    setTodays(await player.checkins(me.id, day).catch(() => []));
+  }, [me.id, me.arm_permission, day]);
+  useEffect(() => { void load(); }, [load]);
+
+  const last = todays?.filter((c) => c.day === day).at(-1);
+  const feel = last ? feelFromCheckIn(last.arm_scale, last.flag) : null;
+
+  return (
+    <>
+      {me.focus.length > 0 && (
+        <section className="panel focus">
+          <h2>Your focus</h2>
+          {me.focus.length === 1 ? <p className="big-line">{me.focus[0]}</p> : <ol className="big-list">{me.focus.map((f) => <li key={f}>{f}</li>)}</ol>}
+        </section>
+      )}
+
+      {me.arm_permission && todays === null && <p className="hint">Loading&hellip;</p>}
+      {me.arm_permission && todays && (!last || again) && (
+        <CheckIn lastScale={null} onSave={async (c) => { await player.checkIn({ player_id: me.id, day, ...c }); setAgain(false); await load(); }} />
+      )}
+      {last && !again && (
+        <p className="hint checked">
+          Arm today: <strong>{last.flag === 'pain' ? 'Pain' : last.flag === 'restriction' ? 'Restriction' : last.arm_scale}</strong>
+          {last.areas.length > 0 && ` (${last.areas.join(', ')})`}. Your coach can see it.{' '}
+          <button className="btn ghost" onClick={() => setAgain(true)}>Change</button>
+        </p>
+      )}
+
+      {(!me.arm_permission || (last && !again)) && (
+        <PlanFlow key={`${feel}`} fixedFeel={feel ?? undefined} />
+      )}
+    </>
+  );
+}
+
+export function CheckIn({ lastScale, onSave }: { lastScale: number | null; onSave: (c: { arm_scale: number | null; areas: string[]; flag: '' | 'pain' | 'restriction' }) => Promise<void> }) {
+  const [scale, setScale] = useState<number | null>(null);
+  const [areas, setAreas] = useState<string[]>([]);
+  const [flag, setFlag] = useState<'' | 'pain' | 'restriction'>('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const toggle = (x: string) => setAreas(areas.includes(x) ? areas.filter((y) => y !== x) : [...areas, x]);
+
+  return (
+    <section className="panel" aria-labelledby="q-arm">
+      <h2 id="q-arm">How does your arm feel?</h2>
+      <p className="hint">0 is nothing, 10 is the worst.{lastScale !== null ? ` Last time: ${lastScale}.` : ''}</p>
+      <div className="scale" role="group" aria-label="Arm number">
+        {Array.from({ length: 11 }, (_, n) => (
+          <button key={n} type="button" className={`scale-n ${scale === n ? 'on' : ''}`} aria-pressed={scale === n} onClick={() => setScale(scale === n ? null : n)}>{n}</button>
+        ))}
+      </div>
+      {!!scale && (
+        <>
+          <p className="label">Where?</p>
+          <div className="chips">
+            {AREAS.map((x) => <button key={x} type="button" className={`chip ${areas.includes(x) ? 'on' : ''}`} aria-pressed={areas.includes(x)} onClick={() => toggle(x)}>{x}</button>)}
+          </div>
+        </>
+      )}
+      <div className="chips">
+        <button type="button" className={`chip warn-chip ${flag === 'pain' ? 'on' : ''}`} aria-pressed={flag === 'pain'} onClick={() => setFlag(flag === 'pain' ? '' : 'pain')}>Pain, not just soreness</button>
+        <button type="button" className={`chip warn-chip ${flag === 'restriction' ? 'on' : ''}`} aria-pressed={flag === 'restriction'} onClick={() => setFlag(flag === 'restriction' ? '' : 'restriction')}>A doctor or trainer limited me</button>
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+      <button className="btn primary big" disabled={busy || (scale === null && !flag)} onClick={async () => {
+        setBusy(true);
+        setError('');
+        try {
+          await onSave({ arm_scale: scale, areas: scale ? areas : [], flag });
+        } catch {
+          setError('That didn\u2019t save. Check your connection and try again, or tell your coach at practice.');
+        } finally {
+          setBusy(false);
+        }
+      }}>{busy ? 'Saving\u2026' : 'Save'}</button>
+    </section>
+  );
+}
+
+function rate(n: number, d: number): string {
+  return d ? `${n} of ${d}` : 'none scored';
+}
+
+function Bullpens({ me }: { me: RemotePlayer }) {
+  const [rows, setRows] = useState<BullpenSummary[] | null>(null);
+  const [error, setError] = useState('');
+  const load = useCallback(() => { player.bullpens(me.id).then(setRows, (e) => setError((e as Error).message)); }, [me.id]);
+  useEffect(() => {
+    load();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 15000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  if (error) return <p className="error">{error}</p>;
+  if (!rows) return <p className="hint">Loading&hellip;</p>;
+  if (!rows.length) return <p className="empty hint">Your bullpens show up here as soon as you throw one.</p>;
+  const pretty = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  return (
+    <>
+      <p className="hint">On target and in the zone count only pitches that were called. Compare yourself with yourself.</p>
+      {rows.map((b) => (
+        <section key={`${b.date}-${b.thrown}-${b.scored}-${b.highMph}`} className="panel pen">
+          <div className="row">
+            <h2 className="grow">{pretty(b.date)}{b.effort ? ` · ${b.effort}` : ''}</h2>
+            {b.live && <span className="pill warn">In progress</span>}
+          </div>
+          <div className="pen-stats">
+            <div><strong>{b.thrown}</strong><span>pitches</span></div>
+            <div><strong>{rate(b.targets, b.scored)}</strong><span>on target</span></div>
+            <div><strong>{rate(b.zone, b.scored)}</strong><span>in the zone</span></div>
+            <div><strong>{b.highMph !== null ? `${b.highMph}` : '\u2013'}</strong><span>{b.reads ? `top mph, avg ${Math.round(b.meanMph ?? 0)} (${b.reads} on radar)` : 'no radar'}</span></div>
+          </div>
+          {b.types.length > 1 && (
+            <table className="table small">
+              <tbody>
+                {b.types.map((t) => (
+                  <tr key={t.type}><td>{t.type}</td><td>{t.thrown} thrown</td><td>{rate(t.targets, t.scored)} on target</td><td>{t.highMph !== null ? `${t.highMph} top` : ''}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      ))}
+    </>
+  );
+}
+
+/** Arm care: by his check-in when there is one, otherwise by asking how the arm feels. */
+export function PlanFlow({ fixedFeel }: { fixedFeel?: Feel }) {
+  const [feel, setFeel] = useState<Feel | null>(fixedFeel ?? null);
+  const [day, setDay] = useState<DayKind | null>(null);
+  const plan = feel ? planFor(feel, day) : null;
+
+  function reset() {
+    if (!fixedFeel) setFeel(null);
+    setDay(null);
+    if (!navigator.userAgent.includes('jsdom')) window.scrollTo(0, 0);
+  }
+
+  if (!feel) return (
+    <section aria-labelledby="q-feel">
+      <h2 id="q-feel">How does your arm feel today?</h2>
+      <div className="stack">
+        {FEELS.map((f) => (
+          <button key={f.id} className={`btn big choose feel-${f.id}`} onClick={() => setFeel(f.id)}>
+            <span className="pick-label">{f.label}</span>
+            <span className="pick-hint">{f.hint}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+
+  if (!plan) return (
+    <section aria-labelledby="q-day">
+      {!fixedFeel && <p className="hint">Arm: <strong>{FEELS.find((f) => f.id === feel)!.label}</strong> <button className="btn ghost" onClick={reset}>Change</button></p>}
+      <h2 id="q-day">What kind of day is it?</h2>
+      <div className="day-picks">
+        {DAYS.map((d) => (
+          <button key={d.id} className="btn big choose" onClick={() => setDay(d.id)}>
+            <span className="pick-label">{d.label}</span>
+            <span className="pick-hint">{d.hint}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+
+  return <PlanView plan={plan} feel={feel} day={day} onReset={reset} resetLabel={fixedFeel ? 'Pick another kind of day' : 'Start over'} hideReset={fixedFeel === 'pain'} />;
+}
+
+function PlanView({ plan, feel, day, onReset, resetLabel, hideReset }: { plan: Plan; feel: Feel; day: DayKind | null; onReset: () => void; resetLabel: string; hideReset?: boolean }) {
   const dayLabel = day ? DAYS.find((d) => d.id === day)!.label : null;
   return (
     <section aria-live="polite">
-      <p className="hint">{feelLabel}{dayLabel && feel !== 'pain' ? ` · ${dayLabel}` : ''}</p>
+      <p className="hint">{FEELS.find((f) => f.id === feel)!.label}{dayLabel && feel !== 'pain' ? ` · ${dayLabel}` : ''}</p>
       <div className={`panel ${plan.stop ? 'hold' : ''}`}>
         <p className="big-word">{plan.headline}</p>
         {plan.say.length > 0 && <ul className="say">{plan.say.map((s) => <li key={s}>{s}</li>)}</ul>}
@@ -85,7 +295,7 @@ function PlanView({ plan, feel, day, onReset }: { plan: Plan; feel: Feel; day: D
           )}
         </div>
       ))}
-      <button className="btn big" onClick={onReset}>Start over</button>
+      {!hideReset && <button className="btn big" onClick={onReset}>{resetLabel}</button>}
     </section>
   );
 }
