@@ -44,7 +44,7 @@ export const EX: Record<string, Exercise> = {
   stretchAgain: { id: 'stretchAgain', name: 'Back-of-shoulder stretch and open books', how: 'Same as the warm-up.' },
   sideLyingEr: { id: 'sideLyingEr', name: 'Side-lying external rotation', how: 'Light dumbbell, elbow tucked at your side.' },
   proneYT: { id: 'proneYT', name: 'Prone Y and T raises', how: 'Face down, light dumbbells.' },
-  forearmGrip: { id: 'forearmGrip', name: 'Forearm and grip work', how: 'As set by the strength coach.' },
+  forearmGrip: { id: 'forearmGrip', name: 'Forearm work for the elbow', how: 'Light dumbbell wrist curls, then slow forearm turns palm up and palm down holding a light hammer near the head. Plus grip squeezes.' },
   lowerCore: { id: 'lowerCore', name: 'Lower body and core', how: 'Your normal lifting plan.' },
 };
 
