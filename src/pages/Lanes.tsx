@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { db, displayName } from '../db';
 import { Photo, navigate } from '../components/common';
-import { CallButtons, CheckInForm, EndPanel, MotionSwitch, RubberPicker, MphField, PitchGrid, ScoringKey, SetupFields, SummaryTable, firstMotion, setupLine } from '../components/practice';
+import { CallButtons, CheckInForm, EffortSwitch, EndPanel, MotionSwitch, RubberPicker, MphField, PitchGrid, ScoringKey, SummaryTable, firstMotion } from '../components/practice';
 import {
   BOX_LIMIT,
   CALL_LABEL,
@@ -181,17 +181,11 @@ export function LaneView({ lane }: { lane: Lane }) {
         <Photo athlete={a} size={56} />
         <div className="grow">
           <h1 className="lane-name">{displayName(a)}</h1>
-          <p className="hint">{s.lane ? `Lane ${s.lane}${s.radar ? ' · radar' : ''} · ` : ''}{dayLine(lane)}<button className="linklike" onClick={() => setPanel(panel === 'setup' ? '' : 'setup')}>{setupLine(s.setup)}</button></p>
+          <p className="hint">{s.lane ? `Lane ${s.lane}${s.radar ? ' · radar' : ''} · ` : ''}{dayLine(lane)}</p>
         </div>
       </div>
 
       {panel === 'stop' && <StopPanel onStop={stop} onCancel={() => setPanel('')} />}
-      {panel === 'setup' && (
-        <div className="panel">
-          <SetupFields setup={s.setup} onChange={(setup) => db.sessions.update(s.id, { setup })} />
-          <button className="btn" onClick={() => setPanel('')}>Done</button>
-        </div>
-      )}
 
       {s.stopped && (
         <div className="alert">Stopped and reported. No further throwing today. Completed pitches are kept. Notify the athletic trainer and guardian through the school's process. Follow-up is due tomorrow.</div>
@@ -227,6 +221,7 @@ export function LaneView({ lane }: { lane: Lane }) {
               <span className="next-n">{rows.length >= BOX_LIMIT ? 'Card complete' : `Ceiling reached: ${rows.length} on this card`}</span>
             )}
           </div>
+          <EffortSwitch value={s.setup.effort} onChange={(effort) => db.sessions.update(s.id, { setup: { ...s.setup, effort } })} />
           <RubberPicker value={s.setup.rubber} onChange={(rubber) => db.sessions.update(s.id, { setup: { ...s.setup, rubber } })} />
           <MotionSwitch value={motion} onChange={setMotion} />
           <div className="chips types" role="group" aria-label="Pitch type">

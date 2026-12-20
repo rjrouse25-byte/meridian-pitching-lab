@@ -118,6 +118,19 @@ export function EndPanel({ n, onDone, onShort, onPain, onCancel }: { n: number; 
   );
 }
 
+/** Effort for this bullpen, one tap, shown like the other switches. */
+export function EffortSwitch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const opts = value && !EFFORT.includes(value) ? [value, ...EFFORT] : EFFORT;
+  return (
+    <div className="effort-pick">
+      <div className="label">Effort</div>
+      <div className="chips" role="group" aria-label="Effort">
+        {opts.map((e) => <button key={e} type="button" className={`chip ${value === e ? 'on' : ''}`} aria-pressed={value === e} onClick={() => onChange(value === e ? '' : e)}>{e}</button>)}
+      </div>
+    </div>
+  );
+}
+
 /** Sticky Windup / Stretch switch for the next pitch. */
 export function MotionSwitch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
