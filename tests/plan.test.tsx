@@ -61,7 +61,7 @@ describe('arm plan flow', () => {
     expect(screen.getByText('Warm-up')).toBeTruthy();
     expect(screen.getByText('Throwing warm-up')).toBeTruthy();
     expect(screen.getByText('After throwing')).toBeTruthy();
-    expect(screen.getByText('Band external rotation')).toBeTruthy();
+    expect(screen.getByText('Band internal and external rotation')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Start over' }));
     expect(screen.getByText('How does your arm feel today?')).toBeTruthy();
   });
