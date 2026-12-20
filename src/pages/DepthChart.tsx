@@ -21,6 +21,7 @@ import {
   type DepthTeam,
   findSpot,
   moveSpot,
+  moveTo,
   placeAt,
   setCount,
   spotLabel,
@@ -29,6 +30,7 @@ import {
   type Spot,
 } from '../lib/depth';
 import type { Athlete } from '../types';
+import type { DepthRole } from '../lib/depth';
 
 // Projected pitching depth chart. The coach places every pitcher; the app only shows his bullpen numbers beside him.
 // Arm check-ins and health records are never read here.
@@ -56,7 +58,7 @@ function useBoard() {
   }, []);
 }
 
-type Picking = { spot: Spot } | { athleteId: string } | null;
+type Picking = { spot: Spot } | { athleteId: string } | { exact: string } | null;
 type View = 'all' | DepthTeam;
 type Info = Map<string, { tier: string; small: boolean }>;
 const TIERS = new Set(['Varsity starter velo', 'Varsity velo', 'Building velo']);
@@ -116,14 +118,24 @@ export function DepthChart() {
   };
 
   if (picking) {
+    if ('athleteId' in picking) {
+      const id = picking.athleteId;
+      return (
+        <MoveSheet athlete={byId.get(id)!} chart={chart} line={line(byId.get(id)!)}
+          onMove={(team, role) => { edit((c) => moveTo(c, id, team, role)); setPicking(null); }}
+          onRemove={() => { edit((c) => { const s = findSpot(c, id); return s ? clearSpot(c, s) : c; }); setPicking(null); }}
+          onExact={() => setPicking({ exact: id })}
+          onCancel={() => setPicking(null)} />
+      );
+    }
     return 'spot' in picking ? (
       <PickPitcher spot={picking.spot} chart={chart} athletes={athletes} line={line} info={info}
         onPick={(id) => { edit((c) => placeAt(c, picking.spot, id)); setPicking(null); }}
         onClear={() => { edit((c) => clearSpot(c, picking.spot)); setPicking(null); }}
         onCancel={() => setPicking(null)} />
     ) : (
-      <PickSpot athlete={byId.get(picking.athleteId)!} chart={chart} byId={byId}
-        onPick={(s) => { edit((c) => placeAt(c, s, picking.athleteId)); setPicking(null); }}
+      <PickSpot athlete={byId.get(picking.exact)!} chart={chart} byId={byId}
+        onPick={(s) => { edit((c) => placeAt(c, s, picking.exact)); setPicking(null); }}
         onCancel={() => setPicking(null)} />
     );
   }
@@ -181,7 +193,7 @@ export function DepthChart() {
                       <span className="depth-tag">{short}{index + 1}</span>
                       {a ? (
                         <>
-                          <button className="depth-who" onClick={() => setPicking({ spot })} aria-label={`${spotLabel(spot)}: ${displayName(a)}. Change`}>
+                          <button className="depth-who" onClick={() => setPicking({ athleteId: a.id })} aria-label={`${spotLabel(spot)}: ${displayName(a)}. Move`}>
                             <Photo athlete={a} size={40} />
                             <span className="depth-text">
                               <strong>{displayName(a)}</strong>
@@ -321,6 +333,51 @@ function PickPitcher({ spot, chart, athletes, line, info, onPick, onClear, onCan
         const from = findSpot(chart, a.id)!;
         return row(a, current ? `Swaps with ${spotLabel(from)}` : `Moves from ${spotLabel(from)}`);
       })}
+    </div>
+  );
+}
+
+const ROLE_WORD: Record<DepthRole, string> = { starters: 'Starter', closers: 'Closer', relievers: 'Reliever' };
+
+function MoveSheet({ athlete, chart, line, onMove, onRemove, onExact, onCancel }: {
+  athlete: Athlete; chart: Chart; line: string;
+  onMove: (team: DepthTeam, role: DepthRole) => void; onRemove: () => void; onExact: () => void; onCancel: () => void;
+}) {
+  const now = findSpot(chart, athlete.id);
+  const grade = gradeFromGradYear(athlete.gradYear);
+  return (
+    <div>
+      <header className="page-head">
+        <h1>{displayName(athlete)}</h1>
+        <button className="btn small" onClick={onCancel}>Back</button>
+      </header>
+      <p className="hint">{line}</p>
+      <p className="count">{now ? `Now ${spotLabel(now)}. ` : 'Not placed. '}Tap where he goes.</p>
+      <div className="move-grid" role="group" aria-label="Move to">
+        <span />
+        {DEPTH_ROLES.map(([r]) => <span key={r} className="move-col">{ROLE_WORD[r]}</span>)}
+        {DEPTH_TEAMS.map((team) => {
+          const blocked = team === 'Freshman' && grade !== null && grade !== 9;
+          return [
+            <span key={team} className="move-row">{team}</span>,
+            ...DEPTH_ROLES.map(([r]) => {
+              const here = now?.team === team && now.role === r;
+              return (
+                <button key={team + r} className={`btn move-cell ${here ? 'on' : ''}`} disabled={blocked || here}
+                  aria-label={`${team} ${ROLE_WORD[r].toLowerCase()}`} onClick={() => onMove(team, r)}>
+                  {here ? 'Here' : (() => { const l = chart.teams[team][r]; const open = l.filter((x) => !x).length; return open ? `${open} open` : 'Add spot'; })()}
+                </button>
+              );
+            }),
+          ];
+        })}
+      </div>
+      {grade !== null && grade !== 9 && <p className="hint">Freshman team is freshmen only.</p>}
+      <p className="hint">He takes the first open spot there; if it is full, a spot is added. The arrows on the board set the order.</p>
+      <div className="row">
+        <button className="btn" onClick={onExact}>Pick an exact spot</button>
+        {now && <button className="btn ghost" onClick={onRemove}>Take off the board</button>}
+      </div>
     </div>
   );
 }

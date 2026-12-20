@@ -261,3 +261,17 @@ export function chartText(c: DepthChart, name: (id: string) => string, date: str
   }
   return lines.join('\n');
 }
+
+/** Two-tap move: puts him in the first open spot of that level and role, adding a spot when it is full. */
+export function moveTo(c: DepthChart, athleteId: string, team: DepthTeam, role: DepthRole): DepthChart {
+  const from = findSpot(c, athleteId);
+  if (from && from.team === team && from.role === role) return c;
+  let next = normalize(c);
+  let index = next.teams[team][role].indexOf('');
+  if (index < 0) {
+    index = next.teams[team][role].length;
+    if (index >= MAX_SPOTS) return c;
+    next = setCount(next, team, role, index + 1);
+  }
+  return placeAt(next, { team, role, index }, athleteId);
+}
