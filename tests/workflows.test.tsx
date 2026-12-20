@@ -211,7 +211,8 @@ describe('practice bullpen', () => {
     // Back to Mason after his break: his card continues at pitch 3.
     await user.click(screen.getByRole('tab', { name: /Mason/ }));
     expect(await screen.findByText('Pitch 3')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Finish card at 2' }));
+    await user.click(screen.getByRole('button', { name: 'End bullpen at 2' }));
+    await user.click(screen.getByRole('button', { name: 'Finished his pitches' }));
     expect(await screen.findByText('Card finished · 2 pitches')).toBeTruthy();
 
     // Results are already on his page.
@@ -226,7 +227,7 @@ describe('practice bullpen', () => {
     expect(await db.sessions.where('athleteId').notEqual('').filter((x) => x.source === 'live').count()).toBe(2);
   });
 
-  it('pain at check-in turns live entry off; Stop & report is always there', async () => {
+  it('pain at check-in turns live entry off; ending is still one button', async () => {
     await seedFictional(db);
     render(<App />);
     await go('/practice');
@@ -240,6 +241,39 @@ describe('practice bullpen', () => {
     await user.click(await screen.findByRole('button', { name: /Chart Mason Brooks/ }));
     expect(await screen.findByText('Live entry is off.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'T Target' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Stop & report' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'End bullpen at 0' })).toBeTruthy();
+  });
+
+  it('one End bullpen button: arm pain still stops him and puts him on hold', async () => {
+    await seedFictional(db);
+    localStorage.removeItem('chart.active');
+    render(<App />);
+    await go('/chart');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Jack Thornton/ }));
+    await user.click(await screen.findByRole('button', { name: 'T Target' }));
+    expect(screen.queryByRole('button', { name: 'Stop & report' })).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'End bullpen at 1' }));
+    await user.click(screen.getByRole('button', { name: 'Arm pain or something felt wrong' }));
+    await user.click(screen.getByRole('button', { name: 'Pain' }));
+    await user.click(screen.getByRole('button', { name: 'Stop & report' }));
+    await waitFor(async () => expect((await db.concerns.toArray()).some((c) => c.kind === 'pain' && c.blocking)).toBe(true));
+    expect(await screen.findByText(/Stopped and reported/)).toBeTruthy();
+  });
+
+  it('cut short ends the card with a note and no hold', async () => {
+    await seedFictional(db);
+    localStorage.removeItem('chart.active');
+    render(<App />);
+    await go('/chart');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Jack Thornton/ }));
+    await user.click(await screen.findByRole('button', { name: 'Z Zone' }));
+    await user.click(await screen.findByRole('button', { name: 'End bullpen at 1' }));
+    await user.click(screen.getByRole('button', { name: 'Cut short, arm feels fine' }));
+    expect(await screen.findByText('Card finished · 1 pitches')).toBeTruthy();
+    const [card] = await db.sessions.toArray();
+    expect(card.note).toContain('Cut short');
+    expect(await db.concerns.count()).toBe(0);
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CallButtons, EFFORT, MotionSwitch, MphField, PitchGrid, ScoringKey, firstMotion } from '../components/practice';
+import { CallButtons, EFFORT, EndPanel, MotionSwitch, MphField, PitchGrid, ScoringKey, firstMotion } from '../components/practice';
 import { BOX_LIMIT, CALL_LABEL, PITCH_TYPES, boiseDate, validMph } from '../lib/bullpen';
 import { encodeCard, loadCards, saveCards, type HelperCard } from '../lib/helper';
 import { helperRoster, helperTeam, pullRoster, pushPending, readHelperLink } from '../lib/sync';
@@ -163,6 +163,7 @@ function Charting({ card, name, onChange }: { card: HelperCard; name: string; on
   const [openSeq, setOpenSeq] = useState<number | null>(null); // pitch just saved without mph
   const [msg, setMsg] = useState('');
   const [stopping, setStopping] = useState(false);
+  const [ending, setEnding] = useState(false);
   const [note, setNote] = useState('');
   const [showKey, setShowKey] = useState(false);
   const n = card.pitches.length;
@@ -212,7 +213,6 @@ function Charting({ card, name, onChange }: { card: HelperCard; name: string; on
           <h1 className="lane-name">{name}</h1>
           <p className="hint">{[card.effort, card.start, card.rubber].filter(Boolean).join(' · ') || 'Setup not set'}</p>
         </div>
-        <button className="btn danger small" onClick={() => setStopping(!stopping)}>Stop &amp; report</button>
       </div>
       {stopping && (
         <div className="panel stop">
@@ -246,7 +246,17 @@ function Charting({ card, name, onChange }: { card: HelperCard; name: string; on
         <button className="btn small" onClick={() => setShowKey(!showKey)}>Key</button>
       </div>
       {showKey && <div className="panel"><ScoringKey /></div>}
-      <button className="btn big primary finish" onClick={() => onChange({ ...card, done: true })}>Finish at {n} and send</button>
+      {ending ? (
+        <EndPanel
+          n={n}
+          onDone={() => onChange({ ...card, done: true })}
+          onShort={() => onChange({ ...card, done: true, note: [card.note, 'Cut short, arm fine.'].filter(Boolean).join(' ') })}
+          onPain={() => { setEnding(false); setStopping(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+          onCancel={() => setEnding(false)}
+        />
+      ) : (
+        <button className="btn big primary finish" onClick={() => setEnding(true)}>End bullpen at {n}</button>
+      )}
     </section>
   );
 }

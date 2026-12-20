@@ -106,7 +106,8 @@ describe('helper cards', () => {
     await user.click(screen.getByRole('button', { name: 'O Out' }));
     expect(screen.getByText(/Saved #2 · Stretch/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Undo last' }));
-    await user.click(screen.getByRole('button', { name: 'Finish at 1 and send' }));
+    await user.click(screen.getByRole('button', { name: 'End bullpen at 1' }));
+    await user.click(screen.getByRole('button', { name: 'Finished his pitches' }));
     const saved = loadCards();
     expect(saved[0].code).toBe('P-RCB');
     expect(saved[0].pitches).toEqual([{ seq: 1, type: 'Fastball', call: 'T', mph: 70, start: 'Windup' }]);
