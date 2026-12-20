@@ -215,7 +215,8 @@ export interface PitchRecord {
   at: string;
 }
 
-export type OtherKind = 'catch' | 'warmup' | 'other';
+/** 'outing' is a whole outing entered by hand (live hitters, a simulated game, a game): its pitches count toward game readiness. */
+export type OtherKind = 'catch' | 'warmup' | 'other' | 'outing';
 
 /** Catch play, warm-up and other throws, recorded once, separate from bullpen pitches. */
 export interface OtherThrows {

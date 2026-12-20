@@ -85,6 +85,38 @@ export const START = ['Stretch', 'Windup', 'Both'];
 export const EFFORT = ['50%', '60%', '70%', '80%', '90%', '100%'];
 export const MOTIONS = ['Windup', 'Stretch'];
 
+/**
+ * Radar mph, before or after the call. Right after a pitch is saved without mph, the box belongs to that pitch
+ * (call first, mph second). Otherwise it belongs to the next pitch. mph is never required.
+ */
+export function MphField({ value, onChange, forSeq, afterCall, onSave }: { value: string; onChange: (v: string) => void; forSeq: number; afterCall: boolean; onSave: () => void }) {
+  return (
+    <div className={`mph-box ${afterCall ? 'after' : ''}`}>
+      <span className="hint">{afterCall ? `mph for pitch ${forSeq} (just saved)` : `mph for pitch ${forSeq}, optional`}</span>
+      <div className="row">
+        <input className="mph grow" inputMode="decimal" enterKeyHint="done" value={value} onChange={(e) => onChange(e.target.value.replace(/[^0-9.]/g, ''))}
+          onKeyDown={(e) => { if (e.key === 'Enter' && afterCall) onSave(); }} placeholder="mph" aria-label="Radar mph for this pitch" />
+        {afterCall && value.trim() !== '' && <button type="button" className="btn primary" onClick={onSave}>Add</button>}
+      </div>
+    </div>
+  );
+}
+
+/** One way to end a bullpen. The reason decides what happens: pain or a concern still stops him and goes to the trainer. */
+export function EndPanel({ n, onDone, onShort, onPain, onCancel }: { n: number; onDone: () => void; onShort: () => void; onPain: () => void; onCancel: () => void }) {
+  return (
+    <div className="panel end">
+      <h2>Why is he done at {n}?</h2>
+      <div className="stack">
+        <button className="btn big primary" onClick={onDone}>Finished his pitches</button>
+        <button className="btn big" onClick={onShort}>Cut short, arm feels fine</button>
+        <button className="btn big danger" onClick={onPain}>Arm pain or something felt wrong</button>
+        <button className="btn ghost" onClick={onCancel}>Keep charting</button>
+      </div>
+    </div>
+  );
+}
+
 /** Sticky Windup / Stretch switch for the next pitch. */
 export function MotionSwitch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (

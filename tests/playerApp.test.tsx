@@ -113,10 +113,10 @@ describe('player app', () => {
     const user = userEvent.setup();
     render(<PlanPage />);
     await user.click(await screen.findByRole('link', { name: 'My bullpens' }));
-    expect(await screen.findByText('4 of 10')).toBeTruthy();
-    expect(screen.getByText('8 of 10')).toBeTruthy();
+    expect(await screen.findByText('40% (4 of 10)')).toBeTruthy();
+    expect(screen.getByText('80% (8 of 10)')).toBeTruthy();
     expect(screen.getByText('In progress')).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/%\s*on target|score/i);
+    expect(document.body.textContent).not.toMatch(/score/i);
   });
 });
 

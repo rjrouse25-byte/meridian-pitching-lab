@@ -179,7 +179,7 @@ export function CheckIn({ lastScale, onSave }: { lastScale: number | null; onSav
 }
 
 function rate(n: number, d: number): string {
-  return d ? `${n} of ${d}` : 'none scored';
+  return d ? `${Math.round((n / d) * 100)}% (${n} of ${d})` : 'none called';
 }
 
 function Bullpens({ me }: { me: RemotePlayer }) {

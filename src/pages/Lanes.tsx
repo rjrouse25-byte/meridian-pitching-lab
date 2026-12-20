@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { db, displayName } from '../db';
 import { Photo, navigate } from '../components/common';
-import { CallButtons, CheckInForm, MotionSwitch, PitchGrid, ScoringKey, SetupFields, SummaryTable, firstMotion, setupLine } from '../components/practice';
+import { CallButtons, CheckInForm, EndPanel, MotionSwitch, MphField, PitchGrid, ScoringKey, SetupFields, SummaryTable, firstMotion, setupLine } from '../components/practice';
 import {
   BOX_LIMIT,
   CALL_LABEL,
@@ -22,7 +22,7 @@ import {
 import type { Athlete, Call, ConcernKind, PitchRecord, PitchSession } from '../types';
 import { StatusPill } from './Practice';
 
-interface Lane {
+export interface Lane {
   session: PitchSession;
   athlete: Athlete | undefined;
   rows: PitchRecord[];
@@ -34,6 +34,11 @@ export function progress(l: Lane): string {
   const used = l.rows.length;
   const ceiling = l.session.ceiling ?? BOX_LIMIT;
   return `${used} / ${used + remaining(used, l.day.usedToday, ceiling, false)}`;
+}
+
+function dayLine(l: Lane): string {
+  const others = l.day.usedToday - l.rows.length;
+  return others > 0 ? `${others} more today on other cards · ` : '';
 }
 
 const laneKey = (g: string) => `practice.lane.${g}`;
@@ -85,7 +90,7 @@ export function Lanes({ groupId }: { groupId: string }) {
   );
 }
 
-function LaneView({ lane }: { lane: Lane }) {
+export function LaneView({ lane }: { lane: Lane }) {
   const { session: s, athlete: a, rows, day } = lane;
   const choices: string[] = a?.pitches?.length ? a.pitches : PITCH_TYPES;
   const nextSeq = rows.reduce((m, r) => Math.max(m, r.seq), 0) + 1;
@@ -97,10 +102,11 @@ function LaneView({ lane }: { lane: Lane }) {
     localStorage.setItem(motionKey(s.id), m);
   };
   const [mph, setMph] = useState('');
+  const [openSeq, setOpenSeq] = useState<number | null>(null); // pitch just saved without mph
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [last, setLast] = useState<PitchRecord | null>(null);
-  const [panel, setPanel] = useState<'' | 'stop' | 'setup' | 'checkin' | 'pplan' | 'key' | 'notes'>('');
+  const [panel, setPanel] = useState<'' | 'end' | 'stop' | 'setup' | 'checkin' | 'pplan' | 'key' | 'notes'>('');
   const [editSeq, setEditSeq] = useState<number | null>(null);
   const prevNext = useRef(nextSeq);
 
@@ -127,8 +133,11 @@ function LaneView({ lane }: { lane: Lane }) {
     setMsg('');
     try {
       const m = mph.trim() === '' ? null : Number(mph);
-      const rec = await recordPitch(db, s.id, { pitchType: type, call, mph: m, start: motion });
+      // mph typed after the last call belongs to that pitch, not this one.
+      if (openSeq !== null && m !== null) await editPitch(db, `${s.id}:${openSeq}`, { mph: m });
+      const rec = await recordPitch(db, s.id, { pitchType: type, call, mph: openSeq !== null ? null : m, start: motion });
       setLast(rec);
+      setOpenSeq(rec.mph === null && s.radar ? rec.seq : null);
       setMph('');
     } catch (e) {
       setMsg((e as Error).message);
@@ -137,7 +146,21 @@ function LaneView({ lane }: { lane: Lane }) {
     }
   }
 
+  async function saveMph() {
+    if (openSeq === null || !mph.trim()) return;
+    try {
+      const m = Number(mph);
+      await editPitch(db, `${s.id}:${openSeq}`, { mph: m });
+      if (last && last.seq === openSeq) setLast({ ...last, mph: m });
+      setOpenSeq(null);
+      setMph('');
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  }
+
   async function undo() {
+    setOpenSeq(null);
     const r = await undoLast(db, s.id);
     setLast(null);
     setMsg(r ? `Removed pitch ${r.seq}.` : '');
@@ -157,9 +180,8 @@ function LaneView({ lane }: { lane: Lane }) {
         <Photo athlete={a} size={56} />
         <div className="grow">
           <h1 className="lane-name">{displayName(a)}</h1>
-          <p className="hint">Lane {s.lane}{s.radar ? ' · radar' : ''} · {playerCode(a.id)} · <button className="linklike" onClick={() => setPanel(panel === 'setup' ? '' : 'setup')}>{setupLine(s.setup)}</button></p>
+          <p className="hint">{s.lane ? `Lane ${s.lane}${s.radar ? ' · radar' : ''} · ` : ''}{dayLine(lane)}<button className="linklike" onClick={() => setPanel(panel === 'setup' ? '' : 'setup')}>{setupLine(s.setup)}</button></p>
         </div>
-        {!s.stopped && <button className="btn danger small" onClick={() => setPanel(panel === 'stop' ? '' : 'stop')}>Stop &amp; report</button>}
       </div>
 
       {panel === 'stop' && <StopPanel onStop={stop} onCancel={() => setPanel('')} />}
@@ -183,6 +205,9 @@ function LaneView({ lane }: { lane: Lane }) {
           </div>
         </div>
       )}
+      {s.status === 'open' && day.gate.status === 'needs-checkin' && panel !== 'checkin' && (
+        <p className="hint">No arm check-in today. <button className="linklike" onClick={() => setPanel('checkin')}>Add one</button></p>
+      )}
       {panel === 'checkin' && <CheckInForm athleteId={a.id} date={s.date} lastScale={day.lastScale} onDone={() => setPanel('')} />}
 
       {s.status === 'open' && day.gate.canThrow && (
@@ -205,12 +230,12 @@ function LaneView({ lane }: { lane: Lane }) {
             ))}
             <button type="button" className={`chip ${type === '' ? 'on' : ''}`} aria-pressed={type === ''} onClick={() => setType('')}>Unknown</button>
           </div>
+          <CallButtons onCall={tap} disabled={!live || busy} />
           {s.radar ? (
-            <input className="mph" inputMode="decimal" value={mph} onChange={(e) => setMph(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="mph" aria-label="Radar mph for this pitch" />
+            <MphField value={mph} onChange={setMph} forSeq={openSeq ?? nextSeq} afterCall={openSeq !== null} onSave={saveMph} />
           ) : (
             <p className="hint">No radar on this lane. <button className="linklike" onClick={() => moveRadar(s)}>Move radar here</button></p>
           )}
-          <CallButtons onCall={tap} disabled={!live || busy} />
         </>
       )}
 
@@ -244,7 +269,17 @@ function LaneView({ lane }: { lane: Lane }) {
       )}
 
       {s.status === 'open' ? (
-        <button className="btn big primary finish" onClick={() => finishSession(db, s.id)}>Finish card at {rows.length}</button>
+        panel === 'end' ? (
+          <EndPanel
+            n={rows.length}
+            onDone={() => { setPanel(''); void finishSession(db, s.id); }}
+            onShort={() => { setPanel(''); void db.sessions.update(s.id, { note: [s.note, 'Cut short, arm fine.'].filter(Boolean).join(' ') }).then(() => finishSession(db, s.id)); }}
+            onPain={() => { setPanel('stop'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+            onCancel={() => setPanel('')}
+          />
+        ) : (
+          <button className="btn big primary finish" onClick={() => setPanel('end')}>End bullpen at {rows.length}</button>
+        )
       ) : (
         <div className="panel">
           <h2>Card finished · {rows.length} pitches</h2>

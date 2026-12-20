@@ -218,7 +218,8 @@ export function gate(input: { checkinsToday: CheckIn[]; concerns: Concern[]; int
   if (checkinsToday.some(stopsToday)) {
     return { status: 'not-today', canThrow: false, reasons: ['Pain or a restriction at check-in today. No throwing today.'] };
   }
-  if (!checkinsToday.length) return { status: 'needs-checkin', canThrow: false, reasons: ['Arm check-in first.'] };
+  // No check-in is a reminder, not a block (RJ, Dec 19): charting must never wait on it.
+  if (!checkinsToday.length) return { status: 'needs-checkin', canThrow: true, reasons: ['No arm check-in yet today.'] };
   return { status: 'ready', canThrow: true, reasons: [] };
 }
 
@@ -275,6 +276,29 @@ export async function startGroup(db: LabDB, athleteIds: string[], radarLane = 1,
     })),
   );
   return groupId;
+}
+
+/**
+ * The one card a pitcher uses on this phone today. Coming back after a break resumes it;
+ * a finished card that still has room is reopened. Every card takes radar readings.
+ */
+export async function getOrStartCard(db: LabDB, athleteId: string, date = boiseDate(), settings: PracticeSettings = getSettings()): Promise<string> {
+  return db.transaction('rw', db.sessions, async () => {
+    const mine = (await db.sessions.where('athleteId').equals(athleteId).filter((s) => s.date === date && s.source === 'live' && !s.groupId && !s.stopped).toArray())
+      .sort((x, y) => y.startedAt.localeCompare(x.startedAt));
+    const open = mine.find((s) => s.status === 'open');
+    if (open) return open.id;
+    if (mine[0]) {
+      await db.sessions.update(mine[0].id, { status: 'open', finishedAt: null });
+      return mine[0].id;
+    }
+    const id = newId();
+    await db.sessions.add({
+      id, athleteId, date, groupId: null, lane: 0, radar: true, ceiling: settings.ceiling, setup: { ...BLANK_SETUP, effort: settings.effort }, planned: emptyPlan(),
+      status: 'open', stopped: false, source: 'live', note: '', startedAt: now(), finishedAt: null,
+    });
+    return id;
+  });
 }
 
 export async function newPaperSession(db: LabDB, athleteId: string, date: string): Promise<string> {

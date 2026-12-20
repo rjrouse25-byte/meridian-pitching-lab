@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CallButtons, EFFORT, MotionSwitch, PitchGrid, RUBBER, START, ScoringKey, firstMotion } from '../components/practice';
+import { CallButtons, EFFORT, EndPanel, MotionSwitch, MphField, PitchGrid, ScoringKey, firstMotion } from '../components/practice';
 import { BOX_LIMIT, CALL_LABEL, PITCH_TYPES, boiseDate, validMph } from '../lib/bullpen';
 import { encodeCard, loadCards, saveCards, type HelperCard } from '../lib/helper';
 import { helperRoster, helperTeam, pullRoster, pushPending, readHelperLink } from '../lib/sync';
@@ -39,13 +39,33 @@ export function Helper({ query = '' }: { query?: string }) {
   };
   const touch = (c: HelperCard, prev?: HelperCard): HelperCard => ({ ...c, dirty: true, version: (prev?.version ?? c.version ?? 0) + 1 });
   const today = boiseDate();
-  const open = cards.filter((c) => !isDone(c));
-  const card = cards.find((c) => c.id === active) ?? null;
   const update = (c: HelperCard) => {
     const fresh = loadCards();
     setCards(fresh.map((x) => (x.id === c.id ? touch(c, x) : x)));
   };
   const waiting = cards.filter((c) => c.dirty).length;
+  const roster = helperRoster();
+  const nameFor = (code: string) => roster.find(([c]) => c === code)?.[1] ?? code;
+  // Every card from today on this phone, in the order started. Tap one to go back to him.
+  const todays = cards.filter((c) => c.date === today);
+  const card = cards.find((c) => c.id === active && c.date === today) ?? null;
+  function resume(c: HelperCard) {
+    setActive(c.id);
+    setAdding(false);
+  }
+  function pickCode(code: string, effort: string) {
+    const fresh = loadCards();
+    const mine = fresh.filter((c) => c.code === code && c.date === today && !c.stopped);
+    const keep = mine[mine.length - 1];
+    if (keep) {
+      if (keep.done) setCards(fresh.map((x) => (x.id === keep.id ? touch({ ...keep, done: false }, x) : x)));
+      resume(keep);
+      return;
+    }
+    const c: HelperCard = { id: newId(), code, date: today, effort, start: '', rubber: '', limit: BOX_LIMIT, pitches: [], stopped: false, note: '' };
+    setCards([...fresh, touch(c)]);
+    resume(c);
+  }
 
   return (
     <div className="helper">
@@ -61,36 +81,37 @@ export function Helper({ query = '' }: { query?: string }) {
         </p>
       )}
 
-      {open.length > 1 && (
-        <div className="lane-tabs" role="tablist">
-          {open.map((c) => (
-            <button key={c.id} role="tab" aria-selected={c.id === active} className={`lane-tab ${c.id === active ? 'on' : ''}`} onClick={() => { setActive(c.id); setAdding(false); }}>
-              <span className="lt-text"><strong>{c.code}</strong></span>
-              <span className="lt-count">{c.pitches.length} / {c.limit}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="pstrip" role="tablist" aria-label="Pitchers">
+        {todays.map((c) => (
+          <button key={c.id} role="tab" aria-selected={c.id === active && !adding} className={`pchip ${c.id === active && !adding ? 'on' : ''} ${isDone(c) ? 'done' : ''}`} onClick={() => resume(c)}>
+            <span className="pc-name">{nameFor(c.code)}</span>
+            <span className="pc-count">{c.pitches.length}/{c.limit}</span>
+          </button>
+        ))}
+        <button className={`pchip add ${adding || !card ? 'on' : ''}`} onClick={() => setAdding(!adding)} aria-expanded={adding}>+ Pitcher</button>
+      </div>
 
-      {(adding || open.length === 0) && (
+      {(adding || !card) && (
         <NewCard
           rosterTick={rosterTick}
-          onStart={(c) => { setCards([...loadCards(), touch(c)]); setActive(c.id); setAdding(false); }}
-          onCancel={open.length ? () => setAdding(false) : undefined}
+          onPick={(code, effort) => pickCode(code, effort)}
+          onCancel={card ? () => setAdding(false) : undefined}
           last={cards[cards.length - 1]}
         />
       )}
 
-      {!adding && card && !isDone(card) && <Charting card={card} onChange={update} />}
-
-      {!adding && open.length > 0 && open.length < 3 && (
-        <button className="btn ghost" onClick={() => setAdding(true)}>Add another pitcher</button>
+      {!adding && card && !isDone(card) && <Charting key={card.id} card={card} name={nameFor(card.code)} onChange={update} />}
+      {!adding && card && isDone(card) && !card.stopped && (
+        <section className="panel">
+          <p>{nameFor(card.code)} is finished at {card.pitches.length}.</p>
+          <button className="btn" onClick={() => update({ ...card, done: false })}>Keep charting him</button>
+        </section>
       )}
 
       {cards.filter(isDone).length > 0 && (
         <section className="panel">
           <h2>Finished cards</h2>
-          {cards.filter(isDone).slice().reverse().map((c) => <SendRow key={c.id} card={c} onSent={() => update({ ...c, sentAt: new Date().toISOString() })} />)}
+          {cards.filter(isDone).slice().reverse().map((c) => <SendRow key={c.id} card={c} name={nameFor(c.code)} onSent={() => update({ ...c, sentAt: new Date().toISOString() })} />)}
           <p className="hint">Cards stay on this phone until you clear them. {today}</p>
           <button className="btn ghost small" onClick={() => { if (confirm('Clear finished cards from this phone? Send them first.')) setCards(cards.filter((c) => !isDone(c))); }}>Clear finished cards</button>
         </section>
@@ -104,61 +125,45 @@ function isDone(c: HelperCard): boolean {
 }
 
 // rosterTick only re-renders the list when names change; it must never remount, or taps would be lost.
-function NewCard({ onStart, onCancel, last }: { onStart: (c: HelperCard) => void; onCancel?: () => void; last?: HelperCard; rosterTick?: number }) {
+function NewCard({ onPick, onCancel, last }: { onPick: (code: string, effort: string) => void; onCancel?: () => void; last?: HelperCard; rosterTick?: number }) {
   const [code, setCode] = useState('');
-  const roster = helperRoster();
+  const roster = [...helperRoster()].sort((x, y) => x[1].localeCompare(y[1]));
   const [typing, setTyping] = useState(false);
   const [effort, setEffort] = useState(last?.effort ?? '');
-  const [start, setStart] = useState(last?.start ?? '');
-  const [rubber, setRubber] = useState('');
-  const [limit, setLimit] = useState(String(last?.limit ?? BOX_LIMIT));
   const norm = code.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/^P/, '');
   const full = `P-${norm}`;
   const ok = /^[0-9A-Z]{3}$/.test(norm);
   return (
     <section className="panel">
-      <h2>New pitcher</h2>
+      <h2>Who is throwing?</h2>
       {roster.length > 0 && (
-        <>
-          <div className="label">Tap the pitcher</div>
-          <div className="chips">
-            {roster.map(([c, n]) => <button key={c} type="button" className={`chip ${full === c ? 'on' : ''}`} aria-pressed={full === c} onClick={() => setCode(c)}>{n}</button>)}
-          </div>
-        </>
+        <div className="pgrid-pick">
+          {roster.map(([c, n]) => <button key={c} type="button" className="ptile" onClick={() => onPick(c, effort)}>{n}</button>)}
+        </div>
       )}
       {(!roster.length || typing) && <label>
         {roster.length ? 'His code' : 'Player code from the pitching coach'}
         <input value={code} onChange={(e) => setCode(e.target.value)} autoCapitalize="characters" autoComplete="off" aria-describedby="code-hint" />
       </label>}
       {(!roster.length || typing) && <p className="hint" id="code-hint">{ok ? `Code ${full}` : 'Three letters or numbers after P-'}</p>}
+      {(!roster.length || typing) && <button className="btn primary" disabled={!ok} onClick={() => onPick(full, effort)}>Start charting</button>}
       {roster.length > 0 && !typing && <button className="linklike" onClick={() => setTyping(true)}>Not on the list? Type his code</button>}
-      <div className="label">Effort</div>
-      <div className="chips">{EFFORT.map((e) => <button key={e} className={`chip ${effort === e ? 'on' : ''}`} onClick={() => setEffort(effort === e ? '' : e)}>{e}</button>)}</div>
-      <div className="label">Start</div>
-      <div className="chips">{START.map((e) => <button key={e} className={`chip ${start === e ? 'on' : ''}`} onClick={() => setStart(start === e ? '' : e)}>{e}</button>)}</div>
-      <div className="two">
-        <label>Rubber
-          <select value={rubber} onChange={(e) => setRubber(e.target.value)}><option value="" />{RUBBER.map((r) => <option key={r}>{r}</option>)}</select>
-        </label>
-        <label>Pitches<input inputMode="numeric" value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^0-9]/g, ''))} /></label>
-      </div>
-      <div className="row">
-        <button className="btn primary" disabled={!ok} onClick={() => onStart({
-          id: newId(), code: full, date: boiseDate(), effort, start, rubber, limit: Math.min(BOX_LIMIT, Math.max(1, Number(limit) || BOX_LIMIT)), pitches: [], stopped: false, note: '',
-        })}>Start charting</button>
-        {onCancel && <button className="btn ghost" onClick={onCancel}>Cancel</button>}
-      </div>
+      <div className="label">Effort today</div>
+      <div className="chips">{EFFORT.map((e) => <button key={e} className={`chip ${effort === e ? 'on' : ''}`} aria-pressed={effort === e} onClick={() => setEffort(effort === e ? '' : e)}>{e}</button>)}</div>
+      {onCancel && <div className="row"><button className="btn ghost" onClick={onCancel}>Cancel</button></div>}
     </section>
   );
 }
 
-function Charting({ card, onChange }: { card: HelperCard; onChange: (c: HelperCard) => void }) {
+function Charting({ card, name, onChange }: { card: HelperCard; name: string; onChange: (c: HelperCard) => void }) {
   const lastType = card.pitches[card.pitches.length - 1]?.type;
   const [type, setType] = useState(lastType ?? 'Fastball');
   const [motion, setMotion] = useState(() => firstMotion(card.start, card.pitches[card.pitches.length - 1]?.start));
   const [mph, setMph] = useState('');
+  const [openSeq, setOpenSeq] = useState<number | null>(null); // pitch just saved without mph
   const [msg, setMsg] = useState('');
   const [stopping, setStopping] = useState(false);
+  const [ending, setEnding] = useState(false);
   const [note, setNote] = useState('');
   const [showKey, setShowKey] = useState(false);
   const n = card.pitches.length;
@@ -176,7 +181,25 @@ function Charting({ card, onChange }: { card: HelperCard; onChange: (c: HelperCa
     const fresh = loadCards().find((c) => c.id === card.id) ?? card;
     if (fresh.pitches.length >= fresh.limit) return;
     const seq = fresh.pitches.reduce((x, p) => Math.max(x, p.seq), 0) + 1;
-    onChange({ ...fresh, pitches: [...fresh.pitches, { seq, type, call, mph: m, start: motion }] });
+    // mph typed after the last call belongs to that pitch, not this one.
+    const before = openSeq !== null && m !== null ? fresh.pitches.map((p) => (p.seq === openSeq ? { ...p, mph: m } : p)) : fresh.pitches;
+    const mine = openSeq !== null ? null : m;
+    onChange({ ...fresh, pitches: [...before, { seq, type, call, mph: mine, start: motion }] });
+    setOpenSeq(mine === null ? seq : null);
+    setMph('');
+    setMsg('');
+  }
+
+  function saveMph() {
+    if (openSeq === null || !mph.trim()) return;
+    const m = Number(mph);
+    if (!validMph(m)) {
+      setMsg('Check the mph reading.');
+      return;
+    }
+    const fresh = loadCards().find((c) => c.id === card.id) ?? card;
+    onChange({ ...fresh, pitches: fresh.pitches.map((p) => (p.seq === openSeq ? { ...p, mph: m } : p)) });
+    setOpenSeq(null);
     setMph('');
     setMsg('');
   }
@@ -187,10 +210,9 @@ function Charting({ card, onChange }: { card: HelperCard; onChange: (c: HelperCa
     <section className="lane">
       <div className="lane-head">
         <div className="grow">
-          <h1 className="lane-name">{card.code}</h1>
+          <h1 className="lane-name">{name}</h1>
           <p className="hint">{[card.effort, card.start, card.rubber].filter(Boolean).join(' · ') || 'Setup not set'}</p>
         </div>
-        <button className="btn danger small" onClick={() => setStopping(!stopping)}>Stop &amp; report</button>
       </div>
       {stopping && (
         <div className="panel stop">
@@ -211,12 +233,12 @@ function Charting({ card, onChange }: { card: HelperCard; onChange: (c: HelperCa
         {PITCH_TYPES.map((t) => <button key={t} className={`chip ${type === t ? 'on' : ''}`} aria-pressed={type === t} onClick={() => setType(t)}>{t}</button>)}
         <button className={`chip ${type === '' ? 'on' : ''}`} aria-pressed={type === ''} onClick={() => setType('')}>Unknown</button>
       </div>
-      <input className="mph" inputMode="decimal" value={mph} onChange={(e) => setMph(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="mph" aria-label="Radar mph for this pitch" />
       <CallButtons onCall={tap} disabled={full} />
+      <MphField value={mph} onChange={setMph} forSeq={openSeq ?? n + 1} afterCall={openSeq !== null} onSave={saveMph} />
       {(last || msg) && (
         <div className="saved" role="status">
           <span>{msg || `Saved #${last.seq} · ${last.start ? `${last.start} · ` : ''}${last.type || 'Unknown type'} · ${CALL_LABEL[last.call]}${last.mph ? ` · ${last.mph} mph` : ''}`}</span>
-          {last && <button className="btn small" onClick={() => onChange({ ...card, pitches: card.pitches.slice(0, -1) })}>Undo last</button>}
+          {last && <button className="btn small" onClick={() => { setOpenSeq(null); onChange({ ...card, pitches: card.pitches.slice(0, -1) }); }}>Undo last</button>}
         </div>
       )}
       <PitchGrid rows={rows} />
@@ -224,12 +246,22 @@ function Charting({ card, onChange }: { card: HelperCard; onChange: (c: HelperCa
         <button className="btn small" onClick={() => setShowKey(!showKey)}>Key</button>
       </div>
       {showKey && <div className="panel"><ScoringKey /></div>}
-      <button className="btn big primary finish" onClick={() => onChange({ ...card, done: true })}>Finish at {n} and send</button>
+      {ending ? (
+        <EndPanel
+          n={n}
+          onDone={() => onChange({ ...card, done: true })}
+          onShort={() => onChange({ ...card, done: true, note: [card.note, 'Cut short, arm fine.'].filter(Boolean).join(' ') })}
+          onPain={() => { setEnding(false); setStopping(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+          onCancel={() => setEnding(false)}
+        />
+      ) : (
+        <button className="btn big primary finish" onClick={() => setEnding(true)}>End bullpen at {n}</button>
+      )}
     </section>
   );
 }
 
-function SendRow({ card, onSent }: { card: HelperCard; onSent: () => void }) {
+function SendRow({ card, name, onSent }: { card: HelperCard; name: string; onSent: () => void }) {
   const [shown, setShown] = useState(false);
   const [msg, setMsg] = useState('');
   const text = encodeCard(card);
@@ -254,7 +286,7 @@ function SendRow({ card, onSent }: { card: HelperCard; onSent: () => void }) {
   return (
     <div className="concern">
       <div className="row">
-        <span className="grow"><strong>{card.code}</strong> · {card.pitches.length} pitches{card.stopped ? ' · stopped, tell the coach' : ''}{card.sentAt ? ' · sent' : ''}</span>
+        <span className="grow"><strong>{name}</strong> · {card.pitches.length} pitches{card.stopped ? ' · stopped, tell the coach' : ''}{card.sentAt ? ' · sent' : ''}</span>
         <button className="btn small primary" onClick={send}>Send to coach</button>
         <button className="btn small ghost" onClick={() => setShown(!shown)}>Show text</button>
       </div>
