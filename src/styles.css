@@ -385,3 +385,4 @@ a.btn { text-decoration: none; }
 .move-row { font-weight: 700; font-size: 15px; padding-right: 4px; }
 .move-cell { min-height: 56px; padding: 6px 4px; font-size: 14px; }
 .move-cell.on { background: var(--navy); border-color: var(--navy); color: var(--maize); opacity: 1; }
+.type-lines { margin: 6px 0 0; padding-left: 18px; font-size: 15px; } .type-lines li { margin-bottom: 4px; }

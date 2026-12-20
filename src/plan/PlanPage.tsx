@@ -212,13 +212,11 @@ function Bullpens({ me }: { me: RemotePlayer }) {
             <div><strong>{b.highMph !== null ? `${b.highMph}` : '\u2013'}</strong><span>{b.reads ? `top mph, avg ${Math.round(b.meanMph ?? 0)} (${b.reads} on radar)` : 'no radar'}</span></div>
           </div>
           {b.types.length > 1 && (
-            <table className="table small">
-              <tbody>
-                {b.types.map((t) => (
-                  <tr key={t.type}><td>{t.type}</td><td>{t.thrown} thrown</td><td>{rate(t.targets, t.scored)} on target</td><td>{t.highMph !== null ? `${t.highMph} top` : ''}</td></tr>
-                ))}
-              </tbody>
-            </table>
+            <ul className="type-lines">
+              {b.types.map((t) => (
+                <li key={t.type}><strong>{t.type}</strong>: {t.thrown} thrown, on target {rate(t.targets, t.scored)}{t.highMph !== null ? `, top ${t.highMph}` : ''}</li>
+              ))}
+            </ul>
           )}
         </section>
       ))}
