@@ -88,7 +88,12 @@ export function DepthChart() {
   const { athletes, progress, place, info, chart } = data;
   const byId = new Map(athletes.map((a) => [a.id, a]));
   const save = (next: Chart) => { void db.depth.put(next); };
-  const redraft = () => { setUndo(chart); save(draftChart(chart, draftInput(athletes, progress, place))); };
+  // Reads the stored board, not the screen's copy, so a tap made a moment earlier is what Undo brings back.
+  const redraft = async () => {
+    const current = normalize((await db.depth.get('main')) ?? chart);
+    setUndo(current);
+    await db.depth.put(draftChart(current, draftInput(athletes, progress, place)));
+  };
   const { spots, filled } = counts(chart);
   const unplaced = athletes.filter((a) => !findSpot(chart, a.id));
   const charted = athletes.filter((a) => (progress.get(a.id)?.bullpens ?? 0) > 0).length;
@@ -122,7 +127,7 @@ export function DepthChart() {
     <div>
       <header className="page-head">
         <h1>Depth chart</h1>
-        <button className="btn small" onClick={redraft}>Redo draft</button>
+        <button className="btn small" onClick={() => void redraft()}>Redo draft</button>
       </header>
       {undo && (
         <div className="row"><span className="hint">Draft redone.</span><button className="btn small ghost" onClick={() => { save(undo); setUndo(null); }}>Undo</button></div>
