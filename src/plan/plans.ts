@@ -1,6 +1,7 @@
 // The daily arm plans players see. Fixed, coach-approved content: the page only picks among these,
 // it never builds a workout on the spot. Source: "Meridian arm care routine (draft for trainer review)".
-// Sets, reps and band colors stay blank until the athletic trainer and strength coach set them.
+// Doses: arm strength from the published Thrower's Ten (2 x 10 off-season, 1 x 10 once games start, hold 2 seconds at the top);
+// warm-up and band counts are our starting point. Band colors and every dose are the athletic trainer's to change.
 
 /** 'draft' until RJ, the athletic trainer and the strength coach sign off. While draft, the page says so on every screen. */
 export const PLAN_STATUS: 'draft' | 'approved' = 'draft';
@@ -24,37 +25,39 @@ export const DAYS: Array<{ id: DayKind; label: string; hint: string }> = [
 export interface Exercise { id: string; name: string; how: string; dose?: string; band?: boolean; /** A throwing drill: only on a Good day. */ drill?: boolean }
 
 export const EX: Record<string, Exercise> = {
-  openBooks: { id: 'openBooks', name: 'Open books', how: 'Lie on your side, knees bent, and rotate your top arm open. Both sides.' },
-  hip9090: { id: 'hip9090', name: '90/90 hip switches', how: 'Sit with both knees bent at 90 degrees and rotate side to side. Both sides.' },
-  shoulderStretch: { id: 'shoulderStretch', name: 'Back-of-shoulder stretch', how: 'Cross-body stretch on your throwing arm. Gentle, no pain.' },
-  balanceReach: { id: 'balanceReach', name: 'Single-leg balance reach', how: 'Stand on one leg and reach out with the other foot. Both legs.' },
-  dynamic: { id: 'dynamic', name: 'Moving warm-up', how: 'Light jog, skips, walking lunges with a twist, leg swings and big arm circles until you break a sweat.' },
-  bandFwdExt: { id: 'bandFwdExt', name: 'Band forearm extensions', how: 'Band clipped behind you, step into a lunge and straighten your forearms forward overhead. Elbows stay still.', band: true },
-  bandSideExt: { id: 'bandSideExt', name: 'Band side and diagonal reaches', how: 'From a lunge, reach out to the side, then up on a diagonal, from your back hip through your fingertips.', band: true },
-  bandFlies: { id: 'bandFlies', name: 'Band forward and reverse flies', how: 'Clip at chest height. Bring your palms together with soft elbows, then turn around and pull them apart.', band: true },
-  bandIrEr: { id: 'bandIrEr', name: 'Band internal and external rotation', how: 'Clip at hip height, elbow pinned to your side. Turn the arm in, then out. Both directions.', band: true },
-  bandElevated: { id: 'bandElevated', name: 'Band rotation, arm up', how: 'Clip at shoulder height, elbow up at shoulder level. Rotate forward, then back. Elbow stays still.', band: true },
-  bandThrows: { id: 'bandThrows', name: 'Band reverse and forward throws', how: 'Clip at waist height. Slow full arm circles backward, then forward, in your own arm slot.', band: true },
-  pushUpPlus: { id: 'pushUpPlus', name: 'Push-up plus or wall slides', how: 'Push all the way through at the top.' },
-  rocker: { id: 'rocker', name: 'Rocker throws', how: 'Feet apart facing your partner, rock your weight back and forward, then throw. Regular baseball, catch-play effort.', drill: true },
-  walkingWindup: { id: 'walkingWindup', name: 'Walking windups', how: 'Take a few walking steps into your delivery and throw. Regular baseball, catch-play effort.', drill: true },
-  shoulderTube: { id: 'shoulderTube', name: 'Shoulder tube (if you have one)', how: 'Short shakes with the arm in front, out to the side and overhead. Skip it if the team has none.' },
-  catchPlay: { id: 'catchPlay', name: 'Catch play into long toss', how: 'Start short and easy. Move back slowly throwing on an easy arc, only as far as you can throw without strain. Then work back in throwing on a line, a little firmer each step. No max-distance throws.' },
-  lightEr: { id: 'lightEr', name: 'Light band cool-down', how: 'Easy external rotation, reverse flies and reverse throws with your lightest band.', band: true },
-  stretchAgain: { id: 'stretchAgain', name: 'Back-of-shoulder stretch and open books', how: 'Same as the warm-up.' },
-  sideLyingEr: { id: 'sideLyingEr', name: 'Side-lying external rotation', how: 'Light dumbbell, elbow tucked at your side.' },
-  proneYT: { id: 'proneYT', name: 'Prone Y and T raises', how: 'Face down, light dumbbells.' },
-  d2Diagonal: { id: 'd2Diagonal', name: 'Band diagonal pull-ups', how: 'Band under the opposite foot. Pull up and out across your body like drawing a sword, thumb ending up.', band: true },
-  scaption: { id: 'scaption', name: 'Scaption raises', how: 'Light dumbbells, thumbs up, raise to shoulder height slightly in front of your body.' },
-  proneRowEr: { id: 'proneRowEr', name: 'Prone row into rotation', how: 'Face down, row the dumbbell up, then rotate it forward until your forearm points ahead. Lower slowly.' },
-  elbowCurlPress: { id: 'elbowCurlPress', name: 'Biceps curls and triceps extensions', how: 'Light dumbbells, slow on the way down.' },
-  forearmGrip: { id: 'forearmGrip', name: 'Forearm work for the elbow', how: 'Light dumbbell wrist curls, then slow forearm turns palm up and palm down holding a light hammer near the head. Plus grip squeezes.' },
-  lowerCore: { id: 'lowerCore', name: 'Lower body and core', how: 'Your normal lifting plan.' },
+  openBooks: { id: 'openBooks', dose: '10 each side', name: 'Open books', how: 'Lie on your side, knees bent, and rotate your top arm open. Both sides.' },
+  hip9090: { id: 'hip9090', dose: '10 switches', name: '90/90 hip switches', how: 'Sit with both knees bent at 90 degrees and rotate side to side. Both sides.' },
+  shoulderStretch: { id: 'shoulderStretch', dose: '30 seconds, 2 times', name: 'Back-of-shoulder stretch', how: 'Cross-body stretch on your throwing arm. Gentle, no pain.' },
+  balanceReach: { id: 'balanceReach', dose: '5 each leg', name: 'Single-leg balance reach', how: 'Stand on one leg and reach out with the other foot. Both legs.' },
+  dynamic: { id: 'dynamic', dose: 'About 3 minutes', name: 'Moving warm-up', how: 'Light jog, skips, walking lunges with a twist, leg swings and big arm circles until you break a sweat.' },
+  bandFwdExt: { id: 'bandFwdExt', dose: '10', name: 'Band forearm extensions', how: 'Band clipped behind you, step into a lunge and straighten your forearms forward overhead. Elbows stay still.', band: true },
+  bandSideExt: { id: 'bandSideExt', dose: '10 each way', name: 'Band side and diagonal reaches', how: 'From a lunge, reach out to the side, then up on a diagonal, from your back hip through your fingertips.', band: true },
+  bandFlies: { id: 'bandFlies', dose: '10 each way', name: 'Band forward and reverse flies', how: 'Clip at chest height. Bring your palms together with soft elbows, then turn around and pull them apart.', band: true },
+  bandIrEr: { id: 'bandIrEr', dose: '10 each way', name: 'Band internal and external rotation', how: 'Clip at hip height, elbow pinned to your side. Turn the arm in, then out. Both directions.', band: true },
+  bandElevated: { id: 'bandElevated', dose: '10 each way', name: 'Band rotation, arm up', how: 'Clip at shoulder height, elbow up at shoulder level. Rotate forward, then back. Elbow stays still.', band: true },
+  bandThrows: { id: 'bandThrows', dose: '10 each way', name: 'Band reverse and forward throws', how: 'Clip at waist height. Slow full arm circles backward, then forward, in your own arm slot.', band: true },
+  pushUpPlus: { id: 'pushUpPlus', dose: '10', name: 'Push-up plus or wall slides', how: 'Push all the way through at the top.' },
+  rocker: { id: 'rocker', dose: "10 throws", name: 'Rocker throws', how: 'Feet apart facing your partner, rock your weight back and forward, then throw. Regular baseball, catch-play effort.', drill: true },
+  walkingWindup: { id: 'walkingWindup', dose: "10 throws", name: 'Walking windups', how: 'Take a few walking steps into your delivery and throw. Regular baseball, catch-play effort.', drill: true },
+  shoulderTube: { id: 'shoulderTube', dose: 'About 30 seconds each position', name: 'Shoulder tube (if you have one)', how: 'Short shakes with the arm in front, out to the side and overhead. Skip it if the team has none.' },
+  catchPlay: { id: 'catchPlay', dose: "About 10 minutes", name: 'Catch play into long toss', how: 'Start short and easy. Move back slowly throwing on an easy arc, only as far as you can throw without strain. Then work back in throwing on a line, a little firmer each step. No max-distance throws.' },
+  lightEr: { id: 'lightEr', dose: '10 each', name: 'Light band cool-down', how: 'Easy external rotation, reverse flies and reverse throws with your lightest band.', band: true },
+  stretchAgain: { id: 'stretchAgain', dose: '30 seconds each', name: 'Back-of-shoulder stretch and open books', how: 'Same as the warm-up.' },
+  sideLyingEr: { id: 'sideLyingEr', dose: '2 x 10', name: 'Side-lying external rotation', how: 'Light dumbbell, elbow tucked at your side.' },
+  proneYT: { id: 'proneYT', dose: '2 x 10 each', name: 'Prone Y and T raises', how: 'Face down, light dumbbells.' },
+  d2Diagonal: { id: 'd2Diagonal', dose: '2 x 10', name: 'Band diagonal pull-ups', how: 'Band under the opposite foot. Pull up and out across your body like drawing a sword, thumb ending up.', band: true },
+  scaption: { id: 'scaption', dose: '2 x 10', name: 'Scaption raises', how: 'Light dumbbells, thumbs up, raise to shoulder height slightly in front of your body.' },
+  proneRowEr: { id: 'proneRowEr', dose: '2 x 10', name: 'Prone row into rotation', how: 'Face down, row the dumbbell up, then rotate it forward until your forearm points ahead. Lower slowly.' },
+  elbowCurlPress: { id: 'elbowCurlPress', dose: '2 x 10 each', name: 'Biceps curls and triceps extensions', how: 'Light dumbbells, slow on the way down.' },
+  forearmGrip: { id: 'forearmGrip', dose: '2 x 10 each', name: 'Forearm work for the elbow', how: 'Light dumbbell wrist curls, then slow forearm turns palm up and palm down holding a light hammer near the head. Plus grip squeezes.' },
+  lowerCore: { id: 'lowerCore', dose: "Strength coach's plan", name: 'Lower body and core', how: 'Your normal lifting plan.' },
 };
 
 export const mobility = [EX.openBooks, EX.hip9090, EX.shoulderStretch, EX.balanceReach];
 /** The full band series, in order, done the same way every time. */
 export const bandSeries = [EX.bandFwdExt, EX.bandSideExt, EX.bandFlies, EX.bandIrEr, EX.bandElevated, EX.bandThrows];
+/** Thrower's Ten style arm strength, in order. */
+export const armStrength = [EX.d2Diagonal, EX.sideLyingEr, EX.proneYT, EX.scaption, EX.proneRowEr, EX.elbowCurlPress, EX.forearmGrip];
 export const armWarmup = [EX.dynamic, ...mobility, ...bandSeries, EX.pushUpPlus];
 const afterThrowing = [EX.shoulderTube, EX.lightEr, EX.stretchAgain];
 
@@ -99,7 +102,7 @@ export const PLANS_BY_FEEL: Record<Exclude<Feel, 'pain'>, Record<DayKind, Plan>>
       say: ['This warm-up counts as one of your three arm care days this week.'],
       blocks: [
         { title: 'Before lifting', note: 'About 15 minutes. The band series builds strength on lifting days.', items: armWarmup },
-        { title: 'Arm strength', note: 'Light weights, slow and controlled. Stop any exercise that hurts.', items: [EX.d2Diagonal, EX.sideLyingEr, EX.proneYT, EX.scaption, EX.proneRowEr, EX.elbowCurlPress, EX.forearmGrip] },
+        { title: 'Arm strength', note: 'Light weights, about 2 to 5 pounds. Hold 2 seconds at the top, lower slowly. 1 x 10 once games start. Stop any exercise that hurts.', items: armStrength },
         { title: 'Lift', items: [EX.lowerCore] },
       ],
     },

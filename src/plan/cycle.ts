@@ -1,6 +1,6 @@
 // Bullpen to bullpen: what each day between two bullpens is for. Plain date rules, no AI.
 // The plans themselves are the fixed, draft routine in plans.ts; this only decides which one each day gets.
-import { EX, PLANS_BY_FEEL, PAIN_PLAN, mobility, armWarmup, type Feel, type Plan } from './plans';
+import { EX, PLANS_BY_FEEL, PAIN_PLAN, mobility, armWarmup, armStrength, type Feel, type Plan } from './plans';
 
 export type Role = 'bullpen' | 'recover' | 'strength' | 'prep' | 'off';
 
@@ -62,7 +62,10 @@ const RECOVER: Record<Exclude<Feel, 'pain'>, Plan> = {
   good: {
     headline: 'Recovery day. Light arm care, no hard throwing.',
     say: ['The goal is to feel fresh for your next bullpen.', 'Sleep at least 8 hours tonight.'],
-    blocks: [{ title: 'Recovery', note: 'About 10 minutes. Lightest band, easy pace.', items: [EX.dynamic, EX.shoulderTube, EX.lightEr, ...mobility] }],
+    blocks: [
+      { title: 'Recovery', note: 'About 10 minutes. Lightest band, easy pace.', items: [EX.dynamic, EX.shoulderTube, EX.lightEr, ...mobility] },
+      { title: 'Arm strength, light', note: 'One easy set of each with your lightest weight. This gets blood to the arm; it should not feel hard.', items: armStrength.map((x) => ({ ...x, dose: '1 x 10' })) },
+    ],
   },
   tired: {
     headline: 'Recovery day. Easy on the arm.',
