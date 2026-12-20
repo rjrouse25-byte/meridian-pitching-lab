@@ -221,8 +221,8 @@ export function LaneView({ lane }: { lane: Lane }) {
               <span className="next-n">{rows.length >= BOX_LIMIT ? 'Card complete' : `Ceiling reached: ${rows.length} on this card`}</span>
             )}
           </div>
-          <EffortSwitch value={s.setup.effort} onChange={(effort) => db.sessions.update(s.id, { setup: { ...s.setup, effort } })} />
-          <RubberPicker value={s.setup.rubber} onChange={(rubber) => db.sessions.update(s.id, { setup: { ...s.setup, rubber } })} />
+          <EffortSwitch value={s.setup.effort} onChange={(effort) => db.sessions.update(s.id, { 'setup.effort': effort })} />
+          <RubberPicker value={s.setup.rubber} onChange={(rubber) => db.sessions.update(s.id, { 'setup.rubber': rubber })} />
           <MotionSwitch value={motion} onChange={setMotion} />
           <div className="chips types" role="group" aria-label="Pitch type">
             {choices.map((t) => (

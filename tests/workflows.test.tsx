@@ -279,7 +279,8 @@ describe('practice bullpen', () => {
     expect(screen.queryByText(/Set effort/)).toBeNull();
     await user.click(await screen.findByRole('button', { name: 'Rubber: First-base side' }));
     await waitFor(async () => expect((await db.sessions.toArray())[0].setup.rubber).toBe('First-base side'));
-    expect(screen.getByText('Rubber: First-base side')).toBeTruthy();
+    expect(await screen.findByText('Rubber: First-base side')).toBeTruthy();
+    expect((await db.sessions.toArray())[0].setup.effort).toBe('80%'); // a quick second tap must not undo the first
     await user.click(await screen.findByRole('button', { name: 'Z Zone' }));
     await user.click(await screen.findByRole('button', { name: 'End bullpen at 1' }));
     await user.click(screen.getByRole('button', { name: 'Cut short, arm feels fine' }));
