@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { nextBullpen, planForRole, schedule } from '../src/plan/cycle';
+import { bandSeries } from '../src/plan/plans';
 
 // 2026-12-19 is a Saturday, 2026-12-23 a Wednesday.
 describe('bullpen to bullpen', () => {
@@ -30,10 +31,27 @@ describe('bullpen to bullpen', () => {
   });
 
   it('a higher check-in number gets a lighter version of the same day, and pain stops every day', () => {
-    expect(planForRole('good', 'prep').blocks[0].items.some((x) => x.band)).toBe(true);
+    expect(planForRole('good', 'prep').blocks.flatMap((b) => b.items).some((x) => x.band)).toBe(true);
     expect(planForRole('sore', 'prep').blocks.flatMap((b) => b.items).some((x) => x.band)).toBe(false);
     expect(planForRole('sore', 'recover').blocks.flatMap((b) => b.items).some((x) => x.band)).toBe(false);
     for (const r of ['bullpen', 'recover', 'strength', 'prep'] as const) expect(planForRole('pain', r).stop).toBe(true);
     expect(JSON.stringify([planForRole('good', 'recover'), planForRole('tired', 'prep')])).not.toContain('\u2014');
+  });
+
+  it('bullpen day runs the full warm-up in order: moving, mobility, full band series, then throwing warm-up', () => {
+    const ids = planForRole('good', 'bullpen').blocks.flatMap((b) => b.items).map((x) => x.id);
+    const at = (id: string) => ids.indexOf(id);
+    for (const b of bandSeries) expect(ids).toContain(b.id);
+    expect(at('dynamic')).toBeLessThan(at('openBooks'));
+    expect(at('openBooks')).toBeLessThan(at(bandSeries[0].id));
+    expect(at(bandSeries[bandSeries.length - 1].id)).toBeLessThan(at('catchPlay'));
+    expect(at('catchPlay')).toBeLessThan(at('rocker'));
+  });
+
+  it('never prescribes weighted or plyo balls, pulldowns, run-and-guns or max-distance throws', () => {
+    for (const f of ['good', 'tired', 'sore'] as const) for (const r of ['bullpen', 'recover', 'strength', 'prep'] as const) {
+      const text = JSON.stringify(planForRole(f, r)).toLowerCase().replace('no max-distance', '');
+      for (const bad of ['weighted', 'plyo', 'pulldown', 'run and gun', 'run-and-gun', 'max-distance', 'max distance', 'crow hop']) expect(text).not.toContain(bad);
+    }
   });
 });

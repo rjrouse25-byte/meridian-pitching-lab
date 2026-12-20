@@ -1,6 +1,6 @@
 // Bullpen to bullpen: what each day between two bullpens is for. Plain date rules, no AI.
 // The plans themselves are the fixed, draft routine in plans.ts; this only decides which one each day gets.
-import { EX, PLANS_BY_FEEL, PAIN_PLAN, type Feel, type Plan } from './plans';
+import { EX, PLANS_BY_FEEL, PAIN_PLAN, mobility, armWarmup, type Feel, type Plan } from './plans';
 
 export type Role = 'bullpen' | 'recover' | 'strength' | 'prep';
 
@@ -54,16 +54,14 @@ export function schedule(today: string, lastBullpen: string | null, practice = P
   return out;
 }
 
-const mobility = [EX.openBooks, EX.hip9090, EX.shoulderStretch, EX.balanceReach];
-const armWarmup = [...mobility, EX.bandEr, EX.bandRowYT, EX.pushUpPlus];
 const soreTwice = 'If you were sore last session too, see the athletic trainer before you throw again.';
 const easyCatch = { ...EX.catchPlay, id: 'easyCatch', name: 'Easy catch play', how: 'Short and relaxed. Only as far as you can throw without strain.' };
 
 const RECOVER: Record<Exclude<Feel, 'pain'>, Plan> = {
   good: {
     headline: 'Recovery day. Light arm care, no hard throwing.',
-    say: ['The goal is to feel fresh for your next bullpen.'],
-    blocks: [{ title: 'Recovery', note: 'About 10 minutes. Light band.', items: [EX.lightEr, ...mobility] }],
+    say: ['The goal is to feel fresh for your next bullpen.', 'Sleep at least 8 hours tonight.'],
+    blocks: [{ title: 'Recovery', note: 'About 10 minutes. Lightest band, easy pace.', items: [EX.dynamic, EX.shoulderTube, EX.lightEr, ...mobility] }],
   },
   tired: {
     headline: 'Recovery day. Easy on the arm.',
@@ -81,7 +79,10 @@ const PREP: Record<Exclude<Feel, 'pain'>, Plan> = {
   good: {
     headline: 'Get ready for your bullpen.',
     say: ['Full arm care, then easy catch play. Nothing hard today.'],
-    blocks: [{ title: 'Arm care', note: 'About 15 minutes. Nothing hard today.', items: [...armWarmup, easyCatch, EX.rocker, EX.walkingWindup] }],
+    blocks: [
+      { title: 'Warm-up', note: 'About 20 minutes. Same order as bullpen day.', items: [...armWarmup, EX.shoulderTube] },
+      { title: 'Easy throwing', note: 'Nothing hard today. Regular baseball only.', items: [easyCatch, EX.rocker, EX.walkingWindup] },
+    ],
   },
   tired: {
     headline: 'Get ready, easy.',

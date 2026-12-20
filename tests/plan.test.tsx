@@ -58,7 +58,8 @@ describe('arm plan flow', () => {
     render(<PlanFlow />);
     await user.click(screen.getByRole('button', { name: /^Good/ }));
     await user.click(screen.getByRole('button', { name: /^Throwing day/ }));
-    expect(screen.getByText('Before throwing')).toBeTruthy();
+    expect(screen.getByText('Warm-up')).toBeTruthy();
+    expect(screen.getByText('Throwing warm-up')).toBeTruthy();
     expect(screen.getByText('After throwing')).toBeTruthy();
     expect(screen.getByText('Band external rotation')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Start over' }));

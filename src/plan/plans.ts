@@ -28,13 +28,19 @@ export const EX: Record<string, Exercise> = {
   hip9090: { id: 'hip9090', name: '90/90 hip switches', how: 'Sit with both knees bent at 90 degrees and rotate side to side. Both sides.' },
   shoulderStretch: { id: 'shoulderStretch', name: 'Back-of-shoulder stretch', how: 'Cross-body stretch on your throwing arm. Gentle, no pain.' },
   balanceReach: { id: 'balanceReach', name: 'Single-leg balance reach', how: 'Stand on one leg and reach out with the other foot. Both legs.' },
-  bandEr: { id: 'bandEr', name: 'Band external rotation', how: 'Arm at your side, then arm out at 90 degrees.', band: true },
-  bandRowYT: { id: 'bandRowYT', name: 'Band rows, Y and T raises', how: 'Squeeze your shoulder blades back and down.', band: true },
+  dynamic: { id: 'dynamic', name: 'Moving warm-up', how: 'Light jog, skips, walking lunges with a twist, leg swings and big arm circles until you break a sweat.' },
+  bandFwdExt: { id: 'bandFwdExt', name: 'Band forearm extensions', how: 'Band clipped behind you, step into a lunge and straighten your forearms forward overhead. Elbows stay still.', band: true },
+  bandSideExt: { id: 'bandSideExt', name: 'Band side and diagonal reaches', how: 'From a lunge, reach out to the side, then up on a diagonal, from your back hip through your fingertips.', band: true },
+  bandFlies: { id: 'bandFlies', name: 'Band forward and reverse flies', how: 'Clip at chest height. Bring your palms together with soft elbows, then turn around and pull them apart.', band: true },
+  bandIrEr: { id: 'bandIrEr', name: 'Band internal and external rotation', how: 'Clip at hip height, elbow pinned to your side. Turn the arm in, then out. Both directions.', band: true },
+  bandElevated: { id: 'bandElevated', name: 'Band rotation, arm up', how: 'Clip at shoulder height, elbow up at shoulder level. Rotate forward, then back. Elbow stays still.', band: true },
+  bandThrows: { id: 'bandThrows', name: 'Band reverse and forward throws', how: 'Clip at waist height. Slow full arm circles backward, then forward, in your own arm slot.', band: true },
   pushUpPlus: { id: 'pushUpPlus', name: 'Push-up plus or wall slides', how: 'Push all the way through at the top.' },
   rocker: { id: 'rocker', name: 'Rocker throws', how: 'Feet apart facing your partner, rock your weight back and forward, then throw. Regular baseball, catch-play effort.', drill: true },
   walkingWindup: { id: 'walkingWindup', name: 'Walking windups', how: 'Take a few walking steps into your delivery and throw. Regular baseball, catch-play effort.', drill: true },
-  catchPlay: { id: 'catchPlay', name: 'Catch play', how: 'Start short and build out to today\u2019s planned distance. Only as far as you can throw without strain.' },
-  lightEr: { id: 'lightEr', name: 'Light band external rotation', how: 'Easy, just to cool down.', band: true },
+  shoulderTube: { id: 'shoulderTube', name: 'Shoulder tube (if you have one)', how: 'Short shakes with the arm in front, out to the side and overhead. Skip it if the team has none.' },
+  catchPlay: { id: 'catchPlay', name: 'Catch play into long toss', how: 'Start short and easy. Move back slowly throwing on an easy arc, only as far as you can throw without strain. Then work back in throwing on a line, a little firmer each step. No max-distance throws.' },
+  lightEr: { id: 'lightEr', name: 'Light band cool-down', how: 'Easy external rotation, reverse flies and reverse throws with your lightest band.', band: true },
   stretchAgain: { id: 'stretchAgain', name: 'Back-of-shoulder stretch and open books', how: 'Same as the warm-up.' },
   sideLyingEr: { id: 'sideLyingEr', name: 'Side-lying external rotation', how: 'Light dumbbell, elbow tucked at your side.' },
   proneYT: { id: 'proneYT', name: 'Prone Y and T raises', how: 'Face down, light dumbbells.' },
@@ -42,9 +48,11 @@ export const EX: Record<string, Exercise> = {
   lowerCore: { id: 'lowerCore', name: 'Lower body and core', how: 'Your normal lifting plan.' },
 };
 
-const mobility = [EX.openBooks, EX.hip9090, EX.shoulderStretch, EX.balanceReach];
-const armWarmup = [...mobility, EX.bandEr, EX.bandRowYT, EX.pushUpPlus];
-const afterThrowing = [EX.lightEr, EX.stretchAgain];
+export const mobility = [EX.openBooks, EX.hip9090, EX.shoulderStretch, EX.balanceReach];
+/** The full band series, in order, done the same way every time. */
+export const bandSeries = [EX.bandFwdExt, EX.bandSideExt, EX.bandFlies, EX.bandIrEr, EX.bandElevated, EX.bandThrows];
+export const armWarmup = [EX.dynamic, ...mobility, ...bandSeries, EX.pushUpPlus];
+const afterThrowing = [EX.shoulderTube, EX.lightEr, EX.stretchAgain];
 
 export interface Block { title: string; note?: string; items: Exercise[] }
 export interface Plan {
@@ -76,7 +84,8 @@ export const PLANS_BY_FEEL: Record<Exclude<Feel, 'pain'>, Record<DayKind, Plan>>
       headline: 'Full arm care, then throw your planned work.',
       say: [],
       blocks: [
-        { title: 'Before throwing', note: 'About 15 minutes.', items: [...armWarmup, EX.catchPlay, EX.rocker, EX.walkingWindup] },
+        { title: 'Warm-up', note: 'About 20 minutes, same order every time. Light band, smooth and controlled.', items: [...armWarmup, EX.shoulderTube] },
+        { title: 'Throwing warm-up', note: 'About 10 minutes. Regular baseball only.', items: [EX.catchPlay, EX.rocker, EX.walkingWindup] },
         { title: 'Throwing', note: 'Throw what your coach planned for today. If anything starts to hurt, stop and tell your coach.', items: [] },
         { title: 'After throwing', note: 'About 5 minutes. Ice only if you want it.', items: afterThrowing },
       ],
@@ -85,7 +94,7 @@ export const PLANS_BY_FEEL: Record<Exclude<Feel, 'pain'>, Record<DayKind, Plan>>
       headline: 'Arm care warm-up, then lift.',
       say: ['This warm-up counts as one of your three arm care days this week.'],
       blocks: [
-        { title: 'Before lifting', note: 'About 10 minutes.', items: armWarmup },
+        { title: 'Before lifting', note: 'About 15 minutes. The band series builds strength on lifting days.', items: armWarmup },
         { title: 'Lift', items: [EX.sideLyingEr, EX.proneYT, EX.forearmGrip, EX.lowerCore] },
       ],
     },
@@ -100,7 +109,7 @@ export const PLANS_BY_FEEL: Record<Exclude<Feel, 'pain'>, Record<DayKind, Plan>>
       headline: 'Catch play only today.',
       say: ['No bullpen and no hard throws unless your coach says otherwise.', tellCoach],
       blocks: [
-        { title: 'Before throwing', note: 'Use your lightest band today.', items: [...armWarmup, EX.catchPlay] },
+        { title: 'Before throwing', note: 'Use your lightest band today.', items: [...armWarmup, { ...EX.catchPlay, name: 'Easy catch play', how: 'Short and relaxed on an easy arc. No long toss today.' }] },
         { title: 'After throwing', note: 'Ice only if you want it.', items: afterThrowing },
       ],
     },
