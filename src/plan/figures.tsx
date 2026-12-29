@@ -9,7 +9,7 @@ export const CLIPS: string[] = [];
 type P = [number, number];
 /** Head, neck, left shoulder, right shoulder, left elbow, left hand, right elbow, right hand, pelvis, left knee, left foot, right knee, right foot. Right arm = throwing arm. */
 interface Pose { H: P; N: P; Ls: P; Rs: P; Le: P; Lh: P; Re: P; Rh: P; Pv: P; Lk: P; Lf: P; Rk: P; Rf: P }
-type Prop = 'dbR' | 'dbBoth' | 'ball' | 'tube' | 'bench' | 'table' | 'hammer';
+type Prop = 'roller' | 'dbR' | 'dbBoth' | 'ball' | 'tube' | 'bench' | 'table' | 'hammer';
 interface Fig { a: Pose; b: Pose; band?: P; bandBoth?: boolean; props?: Prop[]; label: string; dur?: number }
 
 const side: Pose = { H: [60, 20], N: [60, 31], Ls: [60, 33], Rs: [60, 33], Le: [60, 50], Lh: [62, 64], Re: [61, 50], Rh: [63, 64], Pv: [60, 64], Lk: [60, 85], Lf: [60, 107], Rk: [61, 85], Rf: [61, 107] };
@@ -57,6 +57,9 @@ export const FIGURES: Record<string, Fig> = {
   elbowCurlPress: { label: 'Slow curls, then triceps extensions', props: ['dbR'], a: side, b: p(side, { Re: [61, 50], Rh: [68, 34] }) },
   forearmGrip: { label: 'Forearm on the table, turn the hammer palm up and down', props: ['hammer', 'table'], a: p(side, { Re: [66, 62], Rh: [86, 62] }), b: p(side, { Re: [66, 62], Rh: [86, 62] }) },
   squeezeCarry: { label: 'Squeeze the weight hard and walk tall', props: ['dbR'], a: p(side, { Re: [61, 50], Rh: [62, 66], Lk: [66, 86], Lf: [70, 107], Rk: [56, 86], Rf: [50, 107] }), b: p(side, { Re: [61, 50], Rh: [62, 66], Lk: [56, 86], Lf: [50, 107], Rk: [66, 86], Rf: [70, 107] }) },
+  bandRow: { label: 'Pull the elbows back, squeeze the shoulder blades', band: [112, 50], bandBoth: true, a: p(side, { Re: [76, 48], Rh: [92, 50], Le: [75, 48], Lh: [91, 50] }), b: p(side, { Re: [50, 48], Rh: [66, 50], Le: [49, 48], Lh: [65, 50] }) },
+  easyCardio: { label: 'Easy bike or brisk walk', a: p(side, { Re: [54, 48], Rh: [50, 60], Le: [66, 48], Lh: [72, 58], Lk: [66, 86], Lf: [72, 107], Rk: [56, 86], Rf: [48, 107] }), b: p(side, { Re: [66, 48], Rh: [72, 58], Le: [54, 48], Lh: [50, 60], Lk: [56, 86], Lf: [48, 107], Rk: [66, 86], Rf: [72, 107] }) },
+  foamRoll: { label: 'Roll slowly over the muscle, never the joint', props: ['roller'], a: { ...sideLying, Pv: [66, 92], Lk: [82, 84], Rk: [82, 82] }, b: { ...sideLying, H: [28, 88], N: [39, 90], Ls: [40, 90], Rs: [40, 89], Le: [50, 93], Lh: [62, 94], Re: [50, 86], Rh: [62, 88], Pv: [74, 92], Lk: [88, 84], Rk: [88, 82] } },
   lowerCore: { label: 'Lower body and core', a: p(side, { Re: [68, 42], Rh: [80, 40], Le: [66, 42], Lh: [78, 40] }), b: p(side, { H: [66, 40], N: [64, 50], Ls: [64, 52], Rs: [64, 52], Pv: [48, 80], Lk: [70, 84], Lf: [62, 107], Rk: [71, 84], Rf: [63, 107], Re: [76, 56], Rh: [90, 54], Le: [75, 56], Lh: [89, 54] }) },
 };
 
@@ -102,6 +105,7 @@ export function ExerciseFigure({ id, size = 96 }: { id: string; size?: number })
     <svg className="ex-fig" viewBox="0 0 120 112" width={size} height={size * 112 / 120} role="img" aria-label={f.label}>
       <line x1="2" y1="109" x2="118" y2="109" className="fig-ground" />
       {props.includes('bench') && <rect x="20" y="72" width="80" height="6" rx="2" className="fig-prop" />}
+      {props.includes('roller') && <circle cx="38" cy="100" r="6" className="fig-prop" />}
       {props.includes('table') && <rect x="50" y="64" width="50" height="5" rx="2" className="fig-prop" />}
       {f.band && <Line a1={f.band} a2={a.Rh} b1={f.band} b2={b.Rh} dur={dur} cls="fig-band" />}
       {f.band && f.bandBoth && <Line a1={f.band} a2={a.Lh} b1={f.band} b2={b.Lh} dur={dur} cls="fig-band" />}
