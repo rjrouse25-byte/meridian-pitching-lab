@@ -427,7 +427,7 @@ a.btn { text-decoration: none; }
 .brand { display: flex; align-items: center; gap: 10px; color: #ffcb05; margin: calc(-1 * (env(safe-area-inset-top) + 12px)) 0 14px; padding: calc(env(safe-area-inset-top) + 8px) 0 12px;
   /* Paints the bar edge to edge without making the page wider. */
   border-image: linear-gradient(#00274c calc(100% - 4px), #ffcb05 0) fill 0 / 0 / 0 100vw; }
-.brand img { height: 26px; width: auto; display: block; }
+.brand img { height: 32px; width: auto; display: block; }
 .brand span { font-family: var(--display); font-size: 17px; line-height: 1; letter-spacing: .02em; }
 .tabs { background: #00274c; border-top: 3px solid #ffcb05; }
 .tabs a { color: #c5d3e2; }
