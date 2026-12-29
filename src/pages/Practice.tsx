@@ -95,9 +95,9 @@ export function Practice() {
           <h1>Practice</h1>
           <p className="hint">{prettyDate(today)} · Boise time</p>
         </div>
-        <div className="row">
-          <a className="btn" href="#/practice/messages">Player messages</a>
-          <button className="btn" onClick={() => setShowKey(!showKey)} aria-expanded={showKey}>Scoring key</button>
+        <div className="head-actions">
+          <a className="btn small" href="#/practice/messages">Player messages</a>
+          <button className="btn small" onClick={() => setShowKey(!showKey)} aria-expanded={showKey}>Scoring key</button>
         </div>
       </header>
 

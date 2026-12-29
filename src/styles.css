@@ -2,6 +2,8 @@
   --bg: #f4f5f7; --fg: #15191f; --muted: #5d6673; --line: #dde1e7; --card: #fff;
   --accent: #00274c; --accent-fg: #ffcb05; --gold: #7a5c00; --ok: #1f7a4a; --miss: #b23a2e; --private: #fff8dc;
   --display: 'Alfa Slab One', Rockwell, 'Roboto Slab', Georgia, serif;
+  /* Space for the home bar, trimmed so the tab buttons sit centered instead of high. */
+  --safe-b: max(0px, calc(env(safe-area-inset-bottom) - 20px));
   --radius: 14px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   color-scheme: light;
 }
@@ -9,8 +11,10 @@
   :root { --bg: #071523; --fg: #e9edf2; --muted: #9fb0c3; --line: #21364c; --card: #0e2135; --accent: #ffcb05; --accent-fg: #00274c; --gold: #ffcb05; --private: #2a2611; color-scheme: dark; }
 }
 * { box-sizing: border-box; }
+/* iPhones add wide side padding to every button, which shoves short labels off center. Each style below sets its own. */
+button { margin: 0; padding: 0; -webkit-appearance: none; appearance: none; }
 body { margin: 0; background: var(--bg); color: var(--fg); font-size: 16px; line-height: 1.45; -webkit-text-size-adjust: 100%; }
-.app { max-width: 760px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 12px) max(16px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 84px) max(16px, env(safe-area-inset-left)); }
+.app { max-width: 760px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 12px) max(16px, env(safe-area-inset-right)) calc(var(--safe-b) + 84px) max(16px, env(safe-area-inset-left)); }
 h1 { font-family: var(--display); font-weight: 400; font-size: 25px; line-height: 1.2; margin: 0; color: var(--accent); }
 h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
 a { color: var(--accent); }
@@ -58,7 +62,7 @@ label > input, label > select, label > textarea { margin-top: 4px; }
 .empty { text-align: center; padding: 40px 10px; }
 .toggle { display: flex; gap: 8px; align-items: center; margin-top: 16px; }
 .toggle input { width: auto; min-height: 0; }
-.tabs { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around; background: var(--card); border-top: 1px solid var(--line); padding: 6px 8px calc(env(safe-area-inset-bottom) + 6px); z-index: 10; }
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around; background: var(--card); border-top: 1px solid var(--line); padding: 6px 8px calc(var(--safe-b) + 6px); z-index: 10; }
 .tabs a { flex: 1; text-align: center; padding: 12px 4px; text-decoration: none; color: var(--muted); font-weight: 600; font-size: 15px; border-radius: 10px; }
 .tabs a.on { color: var(--accent); background: var(--bg); }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
@@ -87,8 +91,8 @@ dt { font-size: 13px; color: var(--muted); }
 dd { margin: 0; }
 .crop { width: 100%; max-width: 320px; aspect-ratio: 1; border-radius: 50%; touch-action: none; align-self: center; background: #000; }
 .frame-video { width: 100%; border-radius: 10px; background: #000; }
-.sticky-actions { position: sticky; bottom: calc(env(safe-area-inset-bottom) + 70px); background: var(--bg); padding: 10px 0; }
-.toast { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 80px); max-width: 720px; margin: 0 auto; background: var(--fg); color: var(--bg); padding: 12px 14px; border-radius: 12px; }
+.sticky-actions { position: sticky; bottom: calc(var(--safe-b) + 70px); background: var(--bg); padding: 10px 0; }
+.toast { position: fixed; left: 16px; right: 16px; bottom: calc(var(--safe-b) + 80px); max-width: 720px; margin: 0 auto; background: var(--fg); color: var(--bg); padding: 12px 14px; border-radius: 12px; }
 .suggest .chip { display: block; margin-bottom: 6px; }
 
 /* Practice: bullpen tracking */
@@ -147,7 +151,7 @@ dd { margin: 0; }
 .calls { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
 .call { font: inherit; border-radius: 16px; border: 2px solid transparent; min-height: 92px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; }
 .call-letter { font-size: 36px; font-weight: 900; line-height: 1; }
-.call-label { font-size: 12px; font-weight: 600; margin-top: 4px; }
+.call-label { font-size: 12px; line-height: 1.2; font-weight: 600; margin-top: 5px; }
 .call.c-T { background: var(--navy); color: #fff; }
 .call.c-Z { background: var(--maize); color: #1d1a0f; }
 .call.c-O { background: #5d6673; color: #fff; }
@@ -234,7 +238,7 @@ dd { margin: 0; }
 .update-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--navy); color: #fff; border-radius: 12px; padding: 8px 12px; margin-bottom: 10px; }
 
 /* Player arm plan page */
-.plan { padding-bottom: calc(env(safe-area-inset-bottom) + 24px); }
+.plan { padding-bottom: calc(var(--safe-b) + 24px); }
 .draft-banner { background: var(--miss); color: #fff; font-weight: 700; text-align: center; border-radius: 10px; padding: 8px 12px; margin: 0 0 8px; }
 .btn.choose { flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; }
 .pick-label { font-size: 19px; font-weight: 700; }
@@ -273,13 +277,13 @@ a.btn { text-decoration: none; }
 .practice-set input { width: 90px; }
 .arm-history { width: 100%; }
 .armbar { display: inline-block; height: 8px; background: var(--maize); border-radius: 4px; vertical-align: middle; margin-left: 6px; }
-.helper-app { padding-bottom: calc(env(safe-area-inset-bottom) + 24px); }
+.helper-app { padding-bottom: calc(var(--safe-b) + 24px); }
 .sync-line { font-size: 14px; font-weight: 600; border-radius: 10px; padding: 8px 10px; margin: 0 0 10px; }
 .sync-line.ok { background: #e7f4ec; color: var(--ok); }
 .sync-line.wait { background: var(--private); color: var(--warn); }
 
 /* Player app */
-.plan { padding-bottom: calc(env(safe-area-inset-bottom) + 90px); }
+.plan { padding-bottom: calc(var(--safe-b) + 90px); }
 .signin { max-width: 420px; margin: 8vh auto 0; }
 .signin h1 { margin-bottom: 12px; }
 .focus { border-color: var(--accent); }
@@ -443,3 +447,19 @@ a.btn { text-decoration: none; }
 /* Smallest phones: the coach table slides sideways inside its own box. */
 @media (max-width: 374px) { .staff-table { display: block; overflow-x: auto; } }
 @media print { .brand { display: none; } h1 { color: #000; } }
+
+/* Labels sit in the middle of their bubbles */
+.call { gap: 0; padding: 0 2px; }
+.pill, .tag, .flag, .rstate { align-self: center; line-height: 1.25; }
+.card .tag { align-self: auto; }
+.stats .tile { justify-content: center; }
+.slot.empty { grid-template-columns: 1fr; } .slot.empty > :not(.slot-n) { display: none; } .slot.empty .slot-n { text-align: center; }
+.saved .btn { white-space: nowrap; flex: none; }
+.practice-set label { display: flex; flex-direction: column; gap: 4px; }
+/* Text-only buttons in a page title line up with the page edge */
+.page-head > .btn.ghost:first-child { margin-left: -16px; }
+.page-head > .btn.ghost:last-child { margin-right: -16px; }
+/* Tab bars with words only (player app, coach view) */
+.tabs a:not(:has(svg)) { justify-content: center; font-size: 15px; min-height: 48px; padding: 0 4px; }
+.head-actions { display: flex; flex-direction: column; gap: 8px; }
+@media (min-width: 560px) { .head-actions { flex-direction: row; } }
