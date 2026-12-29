@@ -3,6 +3,7 @@ import { player, type BullpenSummary, type RemoteCheckin, type RemotePlayer } fr
 import { AREAS, DAYS, FEELS, PLAN_STATUS, feelFromCheckIn, planFor, type DayKind, type Feel, type Plan } from './plans';
 import { ROLE_LABEL, daysFromGamePlan, planForRole, schedule, type GamePlanDays } from './cycle';
 import { LogToday, MyDrills } from './PlayerLogs';
+import { Brand } from '../components/Brand';
 
 /** Today's date in Boise, the same calendar the coach's phone uses. */
 export function boiseDay(d: Date = new Date()): string {
@@ -28,6 +29,7 @@ export function PlanPage() {
 
   return (
     <div className="app plan">
+      <Brand />
       {PLAN_STATUS === 'draft' && <p className="draft-banner" role="note">Arm care is a draft for coach review.</p>}
       {error && <p className="error">{error}</p>}
       {me === undefined && <p className="hint">Loading&hellip;</p>}
@@ -66,7 +68,7 @@ function SignIn({ onDone, onGuest }: { onDone: () => Promise<void>; onGuest: () 
         setBusy(false);
       }
     }}>
-      <h1>Meridian Pitching</h1>
+      <h1>Sign in</h1>
       <label>Username<input autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={name} onChange={(e) => setName(e.target.value)} required /></label>
       <label>Password<input type="password" autoComplete="current-password" autoCapitalize="none" value={pw} onChange={(e) => setPw(e.target.value)} required /></label>
       {error && <p className="error" role="alert">{error}</p>}

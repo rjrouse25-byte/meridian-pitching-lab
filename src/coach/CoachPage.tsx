@@ -5,6 +5,7 @@ import { callAccounts, client, must, usernameToEmail, type BullpenSummary, type 
 import { drillProgress, logs, shift, throwLabel, throwingDays, type ArmCareLog, type Drill, type DrillLog, type ThrowLog } from '../lib/logs';
 import { DrillCard } from '../plan/PlayerLogs';
 import { boiseDay } from '../plan/PlanPage';
+import { Brand } from '../components/Brand';
 
 const sb = () => client('staff');
 const api = () => logs(sb());
@@ -36,6 +37,7 @@ export function CoachPage() {
 
   return (
     <div className="app coach-wide">
+      <Brand />
       {error && <p className="error">{error}</p>}
       {me === undefined && <p className="hint">Loading&hellip;</p>}
       {me === null && <CoachSignIn onDone={async () => { setError(''); await refresh(); }} />}
@@ -60,7 +62,7 @@ function CoachSignIn({ onDone }: { onDone: () => Promise<void> }) {
       if (err) setError('That username and password don\u2019t match.');
       else await onDone();
     }}>
-      <h1>Meridian Pitching Coaches</h1>
+      <h1>Coach sign in</h1>
       <label>Username<input autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={name} onChange={(e) => setName(e.target.value)} required /></label>
       <label>Password<input type="password" autoComplete="current-password" autoCapitalize="none" value={pw} onChange={(e) => setPw(e.target.value)} required /></label>
       {error && <p className="error" role="alert">{error}</p>}

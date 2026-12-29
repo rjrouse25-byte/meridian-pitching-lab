@@ -3,6 +3,7 @@ import { db } from './db';
 import { PlayerSync } from './components/PlayerApp';
 import { pullHelperCards, pushRoster, teamKey } from './lib/sync';
 import { useHashRoute } from './components/common';
+import { Brand } from './components/Brand';
 import { Messages } from './pages/Messages';
 import { More } from './pages/More';
 import { DepthChart } from './pages/DepthChart';
@@ -73,6 +74,8 @@ export function App() {
 
   return (
     <div className="app">
+      {/* Charting screens keep every pixel for the pitcher being charted. */}
+      {!groupMatch && path !== '/chart' && <Brand />}
       <UpdateBanner />
       <HelperSync />
       <PlayerSync />
