@@ -118,6 +118,19 @@ export function EndPanel({ n, onDone, onShort, onPain, onCancel }: { n: number; 
   );
 }
 
+/** Effort for this bullpen, one tap, shown like the other switches. */
+export function EffortSwitch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const opts = value && !EFFORT.includes(value) ? [value, ...EFFORT] : EFFORT;
+  return (
+    <div className="effort-pick">
+      <div className="label">Effort</div>
+      <div className="chips" role="group" aria-label="Effort">
+        {opts.map((e) => <button key={e} type="button" className={`chip ${value === e ? 'on' : ''}`} aria-pressed={value === e} onClick={() => onChange(value === e ? '' : e)}>{e}</button>)}
+      </div>
+    </div>
+  );
+}
+
 /** Sticky Windup / Stretch switch for the next pitch. */
 export function MotionSwitch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
@@ -153,7 +166,31 @@ export function SetupFields({ setup, onChange, effort = true }: { setup: Session
 }
 
 export function setupLine(s: SessionSetup): string {
-  return [s.effort, s.start, s.rubber].filter(Boolean).join(' · ') || 'Set rubber and start';
+  return s.effort ? `Effort ${s.effort}` : 'Set effort';
+}
+
+/**
+ * Where his foot is on the rubber, drawn as the rubber itself. Seen from behind the mound, looking at home plate,
+ * so third base is on the left. One tap; stays set for his next bullpen.
+ */
+export function RubberPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const spots: Array<[string, string]> = [['Third-base side', '3B side'], ['Middle', 'Middle'], ['First-base side', '1B side']];
+  return (
+    <div className="rubber-pick" role="group" aria-label="Spot on the rubber">
+      <div className="rp-plate" aria-hidden="true">Home plate</div>
+      <div className="rp-mound">
+        <div className="rp-slab">
+          {spots.map(([v, label]) => (
+            <button key={v} type="button" className={`rp-spot ${value === v ? 'on' : ''}`} aria-pressed={value === v} aria-label={`Rubber: ${v}`} onClick={() => onChange(value === v ? '' : v)}>
+              {value === v && <span className="rp-foot" aria-hidden="true" />}
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="hint rp-caption">{value ? `Rubber: ${value}` : 'Tap where his foot is on the rubber'}</div>
+    </div>
+  );
 }
 
 /** Practice board, drawn to scale in inches. */
