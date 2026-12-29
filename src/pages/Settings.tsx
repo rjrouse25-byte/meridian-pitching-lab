@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { db } from '../db';
-import { clearAll, exportAll, importAll, saveBackupFile } from '../lib/backup';
+import { clearAll, importAll } from '../lib/backup';
+import { RebuildPanel, backupNow } from '../components/Safekeeping';
 import { removeFictional, seedFictional } from '../lib/seed';
 import { PlayerAppSettings } from '../components/PlayerApp';
 
@@ -18,13 +19,11 @@ export function Settings() {
   }, []);
 
   async function backup() {
-    const json = await exportAll(db);
-    if (!(await saveBackupFile(json, `pitching-lab-backup-${new Date().toISOString().slice(0, 10)}.json`))) {
+    if (!(await backupNow())) {
       setMessage('No backup saved yet.');
       return;
     }
-    localStorage.setItem('lastBackup', new Date().toISOString());
-    setMessage('Backup file saved. Keep it somewhere the school approves.');
+    setMessage('Backup saved. Pick Save to Files (iCloud Drive) or email it to yourself so it is off this phone.');
   }
 
   async function restore() {
@@ -46,7 +45,7 @@ export function Settings() {
 
       <section className="panel">
         <h2>Where your data lives</h2>
-        <p>Everything in this version stays on this device. Nothing is uploaded, and no faces are analyzed.</p>
+        <p>Your roster, photos and bullpens live on this phone. <strong>Deleting the app icon from your home screen erases them.</strong> Save a backup every week.</p>
         <p className="hint">
           {persisted === true && 'This device has agreed to keep the data.'}
           {persisted === false && 'This device may clear the data if storage runs low or the app goes unused. Add the app to your Home Screen and make regular backups.'}
@@ -55,6 +54,8 @@ export function Settings() {
           <button className="btn" onClick={async () => setPersisted(await navigator.storage.persist())}>Ask to keep data</button>
         )}
       </section>
+
+      <RebuildPanel />
 
       <PlayerAppSettings />
 

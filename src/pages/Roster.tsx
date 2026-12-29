@@ -1,3 +1,4 @@
+import { BackupNudge } from '../components/Safekeeping';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
 import { db } from '../db';
@@ -64,10 +65,12 @@ export function Roster() {
           <button key={h} className={`chip ${hand === h ? 'on' : ''}`} onClick={() => setHand(hand === h ? '' : h)}>{label}-handed</button>
         ))}
       </div>
+      <BackupNudge players={athletes.filter((a) => !a.fictional).length} />
       {athletes.length === 0 ? (
         <div className="empty">
           <p>No players yet.</p>
           <p className="hint">Add your first player, or load the fictional practice roster from Settings.</p>
+          <p><a className="btn" href="#/settings">Lost your roster? Rebuild it</a></p>
         </div>
       ) : (
         <>

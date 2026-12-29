@@ -528,3 +528,4 @@ details.block > summary h2 { margin-bottom: 2px; }
 details.block > summary::after { content: '+'; position: absolute; right: 0; top: 0; font-size: 1.4rem; line-height: 1; color: var(--blue, #00274c); }
 details.block[open] > summary::after { content: '\2212'; }
 details.block[open] > summary { margin-bottom: 10px; }
+.nudge { border-color: var(--gold, #ffcb05); background: #fffbea; }

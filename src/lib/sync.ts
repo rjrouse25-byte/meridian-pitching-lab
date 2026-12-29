@@ -3,7 +3,7 @@
 import type { LabDB } from '../db';
 import type { Athlete } from '../types';
 import { boiseDate, playerCode } from './bullpen';
-import { decodeCards, encodeCard, findByCode, loadCards, mirrorCard, saveCards, type HelperCard } from './helper';
+import { decodeCards, encodeCard, findByCode, loadCards, mirrorCard, saveCards, toRecords, type HelperCard } from './helper';
 
 export const SYNC_URL = 'https://ritprpmqbobdtbqcoxme.supabase.co';
 // Publishable key: safe in a public app. The tables are reachable only through key-checked functions.
@@ -194,3 +194,78 @@ export async function pushPending(): Promise<number> {
   return sent;
 }
 
+
+// ---------------------------------------------------------------------------
+// Rebuild after this phone lost its data (for example the home screen icon was deleted).
+// Reads the team's name list and helper cards from the server with the team key from a helper link.
+// Only adds: a pitcher already on this phone is left alone, and a bullpen already here is never replaced.
+
+/** The team key inside a helper link (or the key on its own). */
+export function teamKeyFromText(text: string): string | null {
+  const m = /(?:[?&]t=)?\b([0-9a-f]{48})\b/.exec(text.trim());
+  return m ? m[1] : null;
+}
+
+/** An athlete id whose player code is exactly `code`, so helper cards and future helper links still match him. */
+export function idForCode(code: string): string {
+  for (let n = 0; n < 5_000_000; n++) {
+    const id = `restored-${n.toString(36)}`;
+    if (playerCode(id) === code) return id;
+  }
+  throw new Error(`No id found for ${code}`);
+}
+
+/** "Avery R." into first name and last initial. */
+export function splitShortName(s: string): { firstName: string; lastName: string } {
+  const m = /^(.*\S)\s+([A-Za-z])\.?$/.exec(s.trim());
+  return m ? { firstName: m[1], lastName: m[2].toUpperCase() } : { firstName: s.trim(), lastName: '' };
+}
+
+export interface RebuildResult { pitchersAdded: number; pitchersKept: number; bullpensAdded: number; bullpensKept: number; pitches: number; unknownCodes: number; relinked: boolean }
+
+export async function rebuildFromServer(db: LabDB, key: string, call: <T>(fn: string, body: Record<string, unknown>) => Promise<T> = rpc): Promise<RebuildResult> {
+  const out: RebuildResult = { pitchersAdded: 0, pitchersKept: 0, bullpensAdded: 0, bullpensKept: 0, pitches: 0, unknownCodes: 0, relinked: false };
+  let roster: unknown;
+  let rows: Array<{ id: string; card: HelperCard }>;
+  try {
+    roster = await call<unknown>('pull_roster', { team_key: key });
+    rows = await call<Array<{ id: string; card: HelperCard }>>('pull_cards', { team_key: key, since: '2020-01-01' });
+  } catch {
+    throw new Error('That link didn\u2019t match a team, or there is no connection. Check the link and try again.');
+  }
+  if (!Array.isArray(roster) && !rows?.length) throw new Error('Nothing found for that link. Check that it is the helper link you sent.');
+  const now = new Date().toISOString();
+  const existing = await db.athletes.toArray();
+  for (const entry of Array.isArray(roster) ? roster : []) {
+    if (!Array.isArray(entry) || typeof entry[0] !== 'string' || typeof entry[1] !== 'string' || !/^P-[0-9A-Z]{3}$/.test(entry[0])) continue;
+    if (findByCode(entry[0], existing)) { out.pitchersKept++; continue; }
+    const id = idForCode(entry[0]);
+    const { firstName, lastName } = splitShortName(entry[1]);
+    const a: Athlete = {
+      id, firstName, lastName, preferredName: '', pronunciation: '', birthDate: '', gradYear: null, level: '', jersey: '', throws: '', positions: ['P'],
+      photo: null, pronunciationAudio: null, faceCue: '', mnemonic: '', fictional: false, archived: false, createdAt: now, updatedAt: now,
+    };
+    await db.athletes.add(a);
+    existing.push(a);
+    out.pitchersAdded++;
+  }
+  const unknown = new Set<string>();
+  for (const row of rows ?? []) {
+    let card: HelperCard;
+    try {
+      [card] = decodeCards(encodeCard({ ...row.card, id: row.id }));
+    } catch {
+      continue;
+    }
+    const athleteId = findByCode(card.code, existing);
+    if (!athleteId) { unknown.add(card.code); continue; }
+    const { session } = toRecords(card, athleteId);
+    if (await db.sessions.get(session.id)) { out.bullpensKept++; continue; }
+    await mirrorCard(db, card, athleteId);
+    out.bullpensAdded++;
+    out.pitches += card.pitches.length;
+  }
+  out.unknownCodes = unknown.size;
+  if (!teamKey()) { localStorage.setItem(TEAM, key); out.relinked = true; }
+  return out;
+}
