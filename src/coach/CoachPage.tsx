@@ -162,7 +162,7 @@ function TeamTable({ team, today, onOpen }: { team: Team; today: string; onOpen:
     <>
       <p className="hint">Last 7 days. Tap a pitcher for everything he logged.</p>
       <table className="staff-table">
-        <thead><tr><th>Pitcher</th><th>Arm</th><th>Throwing days</th><th>Arm care days</th><th>Last bullpen</th><th>Drills</th></tr></thead>
+        <thead><tr><th>Pitcher</th><th>Arm soreness</th><th>Throwing days</th><th>Arm care days</th><th>Last bullpen</th><th>Drills</th></tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.p.id} className="go" onClick={() => onOpen(r.p.id)}>
@@ -209,7 +209,7 @@ function PlayerDetail({ p, team, today, onChange }: { p: RemotePlayer; team: Tea
         <h2>Arm check-ins</h2>
         {!p.arm_permission ? <p className="hint">Locked until the pitching coach records parent permission.</p>
           : checkins.length === 0 ? <p className="hint">None in the last 6 weeks.</p> : (
-            <table className="staff-table"><thead><tr><th>Day</th><th>Arm (0 to 10)</th><th>Where</th></tr></thead><tbody>
+            <table className="staff-table"><thead><tr><th>Day</th><th>Soreness (0 none, 10 worst)</th><th>Where</th></tr></thead><tbody>
               {checkins.slice(0, 21).map((c) => <tr key={c.id}><td>{c.day}</td><td>{c.flag === 'pain' ? <span className="flag stop">Pain</span> : c.flag === 'restriction' ? <span className="flag stop">Restriction</span> : c.arm_scale}</td><td>{c.areas.join(', ')}</td></tr>)}
             </tbody></table>
           )}
