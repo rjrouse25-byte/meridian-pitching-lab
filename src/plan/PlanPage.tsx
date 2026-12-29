@@ -4,6 +4,7 @@ import { AREAS, DAYS, FEELS, PLAN_STATUS, feelFromCheckIn, planFor, type DayKind
 import { ROLE_LABEL, daysFromGamePlan, planForRole, schedule, type GamePlanDays } from './cycle';
 import { LogToday, MyDrills } from './PlayerLogs';
 import { Brand } from '../components/Brand';
+import { useTopOn } from '../components/common';
 
 /** Today's date in Boise, the same calendar the coach's phone uses. */
 export function boiseDay(d: Date = new Date()): string {
@@ -81,6 +82,7 @@ function SignIn({ onDone, onGuest }: { onDone: () => Promise<void>; onGuest: () 
 
 function PlayerHome({ me, onSignOut }: { me: RemotePlayer; onSignOut: () => void }) {
   const [tab, setTab] = useState<'today' | 'drills' | 'bullpens'>('today');
+  useTopOn(tab);
   return (
     <>
       <header className="page-head">

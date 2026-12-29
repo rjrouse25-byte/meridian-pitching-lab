@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { db } from './db';
 import { PlayerSync } from './components/PlayerApp';
 import { pullHelperCards, pushRoster, teamKey } from './lib/sync';
-import { useHashRoute } from './components/common';
+import { useHashRoute, useTopOn } from './components/common';
 import { Brand } from './components/Brand';
 import { Messages } from './pages/Messages';
 import { More } from './pages/More';
@@ -35,6 +35,7 @@ const MORE_PATHS = ['/more', '/practice', '/train', '/intake', '/settings'];
 
 export function App() {
   const route = useHashRoute();
+  useTopOn(route);
   const athleteMatch = /^\/athlete\/(.+)$/.exec(route);
   const [path, query = ''] = route.split('?');
   const param = (k: string) => new URLSearchParams(query).get(k);
@@ -64,6 +65,7 @@ export function App() {
   if (path === '/helper') {
     return (
       <div className="app helper-app">
+        <Brand slim />
         <UpdateBanner />
         <main><Helper query={query} /></main>
       </div>
@@ -74,8 +76,8 @@ export function App() {
 
   return (
     <div className="app">
-      {/* Charting screens keep every pixel for the pitcher being charted. */}
-      {!groupMatch && path !== '/chart' && <Brand />}
+      {/* Charting: a thinner bar that scrolls away, so the pitcher strip can stay on top. */}
+      <Brand slim={!!groupMatch || path === '/chart'} />
       <UpdateBanner />
       <HelperSync />
       <PlayerSync />

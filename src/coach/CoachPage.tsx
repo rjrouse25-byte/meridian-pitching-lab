@@ -6,6 +6,7 @@ import { drillProgress, logs, shift, throwLabel, throwingDays, type ArmCareLog, 
 import { DrillCard } from '../plan/PlayerLogs';
 import { boiseDay } from '../plan/PlanPage';
 import { Brand } from '../components/Brand';
+import { useTopOn } from '../components/common';
 
 const sb = () => client('staff');
 const api = () => logs(sb());
@@ -116,6 +117,7 @@ function CoachHome({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const [error, setError] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [tab, setTab] = useState<'team' | 'staff'>('team');
+  useTopOn(tab, open);
   const load = useCallback(async () => {
     try { setTeam(await loadTeam(today)); setError(''); } catch (e) { setError((e as Error).message); }
   }, [today]);

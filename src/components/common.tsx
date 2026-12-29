@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import type { Athlete } from '../types';
 import { displayName } from '../db';
 
@@ -26,6 +26,14 @@ export function Photo({ athlete, size = 72, className = '' }: { athlete: Athlete
       {initials}
     </div>
   );
+}
+
+/** Every screen opens at its top. Without this, a new tab keeps the last one's scroll and hides its title. */
+export function useTopOn(...screen: Array<string | number | boolean | null | undefined>) {
+  useLayoutEffect(() => {
+    if (!navigator.userAgent.includes('jsdom')) window.scrollTo(0, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, screen);
 }
 
 export function navigate(path: string) {
