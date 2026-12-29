@@ -12,7 +12,7 @@ function serviceWorker(): Plugin {
     name: 'pitching-lab-sw',
     apply: 'build',
     generateBundle(_, bundle) {
-      const files = ['./', './index.html', './plan.html', ...readdirSync('public').map((f) => `./${f}`), ...Object.keys(bundle).filter((f) => f !== 'index.html' && f !== 'plan.html').map((f) => `./${f}`)];
+      const files = ['./', './index.html', './plan.html', './staff.html', ...readdirSync('public').map((f) => `./${f}`), ...Object.keys(bundle).filter((f) => f !== 'index.html' && f !== 'plan.html' && f !== 'staff.html').map((f) => `./${f}`)];
       const source = `// Generated at build time. Version ${BUILD}.
 const CACHE = ${JSON.stringify('pitching-lab-' + BUILD)};
 const FILES = ${JSON.stringify([...new Set(files)])};
@@ -29,7 +29,8 @@ self.addEventListener('fetch', (e) => {
     const cache = await caches.open(CACHE);
     if (req.mode === 'navigate') {
       // The player plan page is its own document; every other navigation opens the coach app.
-      const own = new URL(req.url).pathname.endsWith('/plan.html') ? await cache.match('./plan.html', { ignoreVary: true }) : null;
+      const path = new URL(req.url).pathname;
+      const own = path.endsWith('/plan.html') ? await cache.match('./plan.html', { ignoreVary: true }) : path.endsWith('/staff.html') ? await cache.match('./staff.html', { ignoreVary: true }) : null;
       if (own) return own;
       const page = await cache.match('./index.html', { ignoreVary: true });
       if (page) return page;
@@ -50,7 +51,7 @@ export default defineConfig({
   define: { __BUILD__: JSON.stringify(BUILD) },
   plugins: [react(), serviceWorker()],
   // Two pages: the coach app (index.html) and the no-login player arm plan (plan.html).
-  build: { rollupOptions: { input: { main: resolve(import.meta.dirname, 'index.html'), plan: resolve(import.meta.dirname, 'plan.html') } } },
+  build: { rollupOptions: { input: { main: resolve(import.meta.dirname, 'index.html'), plan: resolve(import.meta.dirname, 'plan.html'), staff: resolve(import.meta.dirname, 'staff.html') } } },
   test: {
     environment: 'jsdom',
     setupFiles: ['./tests/setup.ts'],

@@ -229,4 +229,6 @@ export interface OtherThrows {
   count: number;
   note: string;
   at: string;
+  /** From a player's own throwing log on his phone: the server row it came from. */
+  remoteId?: string;
 }

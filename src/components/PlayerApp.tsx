@@ -91,9 +91,10 @@ export function PlayerAppSettings() {
           <p className="hint">On. Give each pitcher a login from his page on the Roster. His check-ins arrive on your Practice tab, and his bullpens and focus points go to his phone automatically.</p>
           <div className="row">
             <a className="btn" href={playerLink()} target="_blank" rel="noopener">Open the player app</a>
-            {login && <button className="btn ghost" onClick={() => setShow(!show)}>{show ? 'Hide coach login' : 'Coach login for another phone'}</button>}
+            <a className="btn" href={playerLink().replace('plan.html', 'staff.html')} target="_blank" rel="noopener">Open the coach view</a>
+            {login && <button className="btn ghost" onClick={() => setShow(!show)}>{show ? 'Hide coach login' : 'Your coach login'}</button>}
           </div>
-          {show && login && <p className="private-box">Username: <strong>{login.username}</strong><br />Password: <strong>{login.password}</strong></p>}
+          {show && login && <p className="private-box">Username: <strong>{login.username}</strong><br />Password: <strong>{login.password}</strong><br />Use it to sign in to the coach view or a second phone. Give other coaches their own logins from Coaches in the coach view.</p>}
         </>
       )}
       {msg && <p className="hint" role="status">{msg}</p>}

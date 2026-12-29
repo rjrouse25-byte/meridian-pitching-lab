@@ -405,3 +405,18 @@ a.btn { text-decoration: none; }
 .rp-spot.on { background: var(--navy); color: #fff; }
 .rp-foot { width: 12px; height: 22px; border-radius: 6px 6px 4px 4px; background: var(--maize); display: inline-block; }
 .rp-caption { margin-top: 4px; }
+
+/* Player logs and drills; coach view */
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+.log-list { list-style: none; padding: 0; margin: 0 0 10px; }
+.log-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.spark { color: var(--accent); display: block; margin: 4px 0; }
+.panel.drill h3 { margin: 0 0 6px; }
+.log-drill { margin-top: 8px; }
+.staff-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.staff-table th, .staff-table td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.staff-table tr.go { cursor: pointer; }
+.flag { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin: 0 4px 4px 0; background: var(--line); }
+.flag.stop { background: var(--miss); color: #fff; }
+.flag.watch { background: var(--gold); color: #222; }
+.coach-wide { max-width: 980px; }

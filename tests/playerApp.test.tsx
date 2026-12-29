@@ -14,18 +14,21 @@ vi.mock('@supabase/supabase-js', () => {
   function query(table: string) {
     let rows = () => server.tables[table] ?? [];
     const filters: Array<(r: Row) => boolean> = [];
-    let op: { kind: 'select' | 'insert' | 'update' | 'upsert'; value?: unknown } = { kind: 'select' };
+    let op: { kind: 'select' | 'insert' | 'update' | 'upsert' | 'delete'; value?: unknown } = { kind: 'select' };
     let single = false;
     const run = () => {
       if (op.kind === 'insert') { const v = { id: `r${Math.random()}`, created_at: new Date().toISOString(), ...(op.value as Row) }; (server.tables[table] ??= []).push(v); server.writes.push([table, 'insert', op.value]); return { data: v, error: null }; }
-      if (op.kind === 'upsert') { const v = op.value as Row; const t = (server.tables[table] ??= []); const i = t.findIndex((r) => r.id === v.id); if (i >= 0) t[i] = v; else t.push(v); server.writes.push([table, 'upsert', v]); return { data: null, error: null }; }
+      if (op.kind === 'upsert') { const v = op.value as Row; const t = (server.tables[table] ??= []); const same = (r: Row) => (v.id !== undefined ? r.id === v.id : r.player_id === v.player_id && r.day === v.day); const i = t.findIndex(same); if (i >= 0) t[i] = v; else t.push(v); server.writes.push([table, 'upsert', v]); return { data: null, error: null }; }
       const hit = rows().filter((r) => filters.every((f) => f(r)));
+      if (op.kind === 'delete') { server.tables[table] = rows().filter((r) => !hit.includes(r)); server.writes.push([table, 'delete', null]); return { data: null, error: null }; }
       if (op.kind === 'update') { hit.forEach((r) => Object.assign(r, op.value)); server.writes.push([table, 'update', op.value]); return { data: null, error: null }; }
       return { data: single ? hit[0] ?? null : hit, error: null };
     };
     const b: Record<string, unknown> = {
       select: () => b, order: () => b, limit: () => b,
       eq: (k: string, v: unknown) => { filters.push((r) => r[k] === v); return b; },
+      in: (k: string, v: unknown[]) => { filters.push((r) => v.includes(r[k])); return b; },
+      delete: () => { op = { kind: 'delete' }; return b; },
       gte: (k: string, v: string) => { filters.push((r) => String(r[k]) >= v); return b; },
       maybeSingle: () => { single = true; return b; },
       insert: (v: unknown) => { op = { kind: 'insert', value: v }; return b; },
@@ -59,12 +62,14 @@ import { BLANK_SETUP, emptyPlan, loadDay } from '../src/lib/bullpen';
 import { summarizeDay, syncPlayers } from '../src/lib/playerApp';
 import { PlanPage } from '../src/plan/PlanPage';
 import { addDays, planForRole, schedule } from '../src/plan/cycle';
+import { CoachPage, flagsFor } from '../src/coach/CoachPage';
+import { drillProgress } from '../src/lib/logs';
 
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Boise' }).format(new Date());
 const P1: Record<string, unknown> = { id: 'p1', user_id: 'u1', local_id: 'L1', first_name: 'Avery', last_name: 'Stone', username: 'averys', arm_permission: true, focus: ['Stay tall'], trainer_program: [] as string[], trainer_note: '', active: true };
 
 beforeEach(() => {
-  server.tables = { users: [{ id: 'u1', email: 'averys@accounts.meridian-pitching-lab.app', password: 'abcd-efgh' }], players: [{ ...P1 }], player_checkins: [], player_bullpens: [] };
+  server.tables = { users: [{ id: 'u1', email: 'averys@accounts.meridian-pitching-lab.app', password: 'abcd-efgh' }], players: [{ ...P1 }], player_checkins: [], player_bullpens: [], player_throws: [], player_armcare: [], drills: [], drill_logs: [] };
   server.session = null;
   server.writes = [];
   localStorage.clear();
@@ -179,7 +184,7 @@ describe('coach phone sync', () => {
     ]);
 
     const r1 = await syncPlayers(db);
-    expect(r1).toEqual({ checkins: 1, bullpens: 1, focus: 1, plans: 1 });
+    expect(r1).toEqual({ checkins: 1, bullpens: 1, focus: 1, plans: 1, throws: 0 });
     const day = await loadDay(db, a.id, today);
     expect(day.gate.canThrow).toBe(false);
     expect(day.concerns.some((c) => c.kind === 'pain' && c.blocking)).toBe(true);
@@ -194,7 +199,7 @@ describe('coach phone sync', () => {
     expect(JSON.stringify(gp)).not.toMatch(/pain|trainer|concern/i);
 
     // Running again changes nothing.
-    expect(await syncPlayers(db)).toEqual({ checkins: 0, bullpens: 0, focus: 0, plans: 0 });
+    expect(await syncPlayers(db)).toEqual({ checkins: 0, bullpens: 0, focus: 0, plans: 0, throws: 0 });
     // A new pitch sends the bullpen again.
     await db.pitches.add({ id: 's1:3', sessionId: 's1', athleteId: a.id, date: today, seq: 3, pitchType: 'Fastball', call: 'Z', mph: 74, source: 'live', at, start: 'Windup' });
     expect((await syncPlayers(db)).bullpens).toBe(1);
@@ -208,5 +213,117 @@ describe('coach phone sync', () => {
     ]);
     expect(s).toMatchObject({ live: false, thrown: 2, scored: 1, targets: 1, reads: 0, highMph: null });
     expect(s.types).toEqual([{ type: 'Fastball', thrown: 2, scored: 1, targets: 1, zone: 1, reads: 0, highMph: null }]);
+  });
+
+  it('his own throwing logs reach Game readiness here: bullpen as an outing, catch play as a throwing day, removals follow', async () => {
+    await seedFictional(db);
+    await db.pitches.clear();
+    await db.sessions.clear();
+    await db.otherThrows.clear();
+    const a = (await db.athletes.toArray())[0];
+    server.tables.players[0].local_id = a.id;
+    const y = addDays(today, -1);
+    server.tables.player_throws.push(
+      { id: 't1', player_id: 'p1', day: y, kind: 'bullpen', throws: 25, minutes: null, effort: 80, note: '', created_at: new Date().toISOString() },
+      { id: 't2', player_id: 'p1', day: today, kind: 'catch', throws: null, minutes: 15, effort: null, note: '', created_at: new Date().toISOString() },
+    );
+    expect((await syncPlayers(db)).throws).toBe(2);
+    const mine = await db.otherThrows.where('athleteId').equals(a.id).toArray();
+    expect(mine.find((o) => o.remoteId === 't1')).toMatchObject({ kind: 'outing', count: 25, date: y });
+    expect(mine.find((o) => o.remoteId === 't2')).toMatchObject({ kind: 'catch', count: 0 });
+    expect((await syncPlayers(db)).throws).toBe(0);
+    server.tables.player_throws = server.tables.player_throws.filter((t) => t.id !== 't2');
+    expect((await syncPlayers(db)).throws).toBe(1);
+    expect(await db.otherThrows.where('athleteId').equals(a.id).count()).toBe(1);
+  });
+});
+
+describe('player logs and drills', () => {
+  beforeEach(() => { server.session = { user: { id: 'u1' }, access_token: 't' }; });
+
+  it('logs arm care in one tap and a throwing session in a few', async () => {
+    const user = userEvent.setup();
+    server.tables.player_checkins.push({ id: 'k0', player_id: 'p1', day: today, arm_scale: 1, areas: [], flag: '', created_at: new Date().toISOString() });
+    render(<PlanPage />);
+    await user.click(await screen.findByRole('button', { name: 'Did it all' }));
+    await waitFor(() => expect(server.tables.player_armcare).toHaveLength(1));
+    expect(server.tables.player_armcare[0]).toMatchObject({ player_id: 'p1', day: today, done: 'all' });
+    await user.click(screen.getByRole('button', { name: 'Long toss' }));
+    await user.type(screen.getByLabelText('Throws'), '40');
+    await user.click(screen.getByRole('button', { name: '70%' }));
+    await user.click(screen.getByRole('button', { name: 'Save long toss' }));
+    await waitFor(() => expect(server.tables.player_throws).toHaveLength(1));
+    expect(server.tables.player_throws[0]).toMatchObject({ player_id: 'p1', day: today, kind: 'long_toss', throws: 40, effort: 70 });
+    expect(await screen.findByText(/Long toss, 40 throws, 70%/)).toBeTruthy();
+  });
+
+  it('shows his drills, records a number and shows his own progress, no score', async () => {
+    const user = userEvent.setup();
+    server.tables.drills.push({ id: 'd1', player_id: 'p1', name: 'Front-leg hold', how: 'Hold your finish 2 seconds', measure: 'Strikes out of 10', unit: 'strikes', higher_better: true, active: true, created_at: '1' });
+    server.tables.drill_logs.push({ id: 'l1', drill_id: 'd1', player_id: 'p1', day: addDays(today, -3), value: 4, note: '', created_at: '1' });
+    render(<PlanPage />);
+    await user.click(await screen.findByRole('link', { name: 'My drills' }));
+    expect(await screen.findByText('Front-leg hold')).toBeTruthy();
+    expect(screen.getByText(/First entry: 4 strikes/)).toBeTruthy();
+    await user.type(screen.getByLabelText(/Today/), '7');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/First 4 strikes, latest 7 strikes, best 7 strikes/)).toBeTruthy();
+    expect(server.tables.drill_logs).toHaveLength(2);
+  });
+
+  it('drill progress compares him with himself; lower-is-better picks the lowest as best', () => {
+    const d = { id: 'd', player_id: 'p', name: 'x', how: '', measure: 'Seconds', unit: 's', higher_better: false, active: true, created_at: '' };
+    const l = (v: number | null, day: string) => ({ id: day, drill_id: 'd', player_id: 'p', day, value: v, note: '', created_at: '' });
+    expect(drillProgress(d, [l(1.6, '2026-12-01'), l(null, '2026-12-02'), l(1.4, '2026-12-03'), l(1.5, '2026-12-04')])).toMatchObject({ entries: 4, first: 1.6, latest: 1.5, best: 1.4 });
+  });
+});
+
+describe('coach view', () => {
+  beforeEach(() => {
+    server.tables.users.push({ id: 'c2', email: 'coachsam@accounts.meridian-pitching-lab.app', password: 'pw' });
+    server.tables.coaches = [{ user_id: 'c2', name: 'Sam', username: 'coachsam', is_owner: false }];
+  });
+
+  it('a coach signs in with his own login, sees pain first, opens a pitcher and gives him a drill', async () => {
+    const user = userEvent.setup();
+    server.tables.players.push({ ...P1, id: 'p2', user_id: 'u2', local_id: 'L2', first_name: 'Blake', last_name: 'Rivers', username: 'blaker' });
+    server.tables.player_checkins.push({ id: 'k9', player_id: 'p2', day: today, arm_scale: null, areas: ['Elbow'], flag: 'pain', created_at: new Date().toISOString() });
+    server.tables.player_throws.push({ id: 't9', player_id: 'p1', day: today, kind: 'catch', throws: 30, minutes: 15, effort: null, note: '', created_at: '1' });
+    render(<CoachPage />);
+    await user.type(await screen.findByLabelText('Username'), 'coachsam');
+    await user.type(screen.getByLabelText('Password'), 'pw');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    const rows = await screen.findAllByRole('row');
+    expect(rows[1].textContent).toMatch(/Blake Rivers.*Pain reported/);
+    await user.click(screen.getByRole('link', { name: 'Avery Stone' }));
+    expect(await screen.findByText('Throwing log')).toBeTruthy();
+    expect(screen.getByText('Catch play')).toBeTruthy();
+    await user.type(screen.getByLabelText('Drill'), 'Towel drill');
+    await user.click(screen.getByRole('button', { name: 'Add drill' }));
+    await waitFor(() => expect(server.tables.drills).toHaveLength(1));
+    expect(server.tables.drills[0]).toMatchObject({ player_id: 'p1', name: 'Towel drill', higher_better: true });
+    // An assistant sees the staff list but can't hand out coach logins.
+    await user.click(screen.getByRole('button', { name: 'All pitchers' }));
+    await user.click(screen.getByRole('link', { name: 'Coaches' }));
+    expect(await screen.findByText('The pitching coach adds and removes coach logins.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Give a coach login' })).toBeNull();
+  });
+
+  it('a player login is not a coach login', async () => {
+    const user = userEvent.setup();
+    render(<CoachPage />);
+    await user.type(await screen.findByLabelText('Username'), 'averys');
+    await user.type(screen.getByLabelText('Password'), 'abcd-efgh');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByText('That login is not a coach login.')).toBeTruthy();
+  });
+
+  it('flags: pain stops, a number 2 above his usual and a missing check-in are to watch', () => {
+    const p = { ...P1, focus: [], trainer_program: [], trainer_note: '' } as never;
+    const c = (day: string, n: number | null, flag = '') => ({ id: day + n, player_id: 'p1', day, arm_scale: n, areas: [], flag, created_at: day });
+    expect(flagsFor(p, { checkins: [c(today, null, 'pain')] as never }, today)[0]).toMatchObject({ kind: 'stop' });
+    const up = flagsFor(p, { checkins: [c(addDays(today, -9), 1), c(addDays(today, -7), 1), c(addDays(today, -5), 2), c(today, 4)] as never }, today);
+    expect(up.map((f) => f.text)).toContain('Arm 4, usual 1');
+    expect(flagsFor(p, { checkins: [c(addDays(today, -5), 1)] as never }, today).map((f) => f.text)).toContain('No check-in in 3 days');
   });
 });

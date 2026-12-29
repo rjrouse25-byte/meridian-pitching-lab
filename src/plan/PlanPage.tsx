@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { player, type BullpenSummary, type RemoteCheckin, type RemotePlayer } from '../lib/playerApp';
 import { AREAS, DAYS, FEELS, PLAN_STATUS, feelFromCheckIn, planFor, type DayKind, type Feel, type Plan } from './plans';
 import { ROLE_LABEL, daysFromGamePlan, planForRole, schedule, type GamePlanDays } from './cycle';
+import { LogToday, MyDrills } from './PlayerLogs';
 
 /** Today's date in Boise, the same calendar the coach's phone uses. */
 export function boiseDay(d: Date = new Date()): string {
@@ -77,16 +78,17 @@ function SignIn({ onDone, onGuest }: { onDone: () => Promise<void>; onGuest: () 
 }
 
 function PlayerHome({ me, onSignOut }: { me: RemotePlayer; onSignOut: () => void }) {
-  const [tab, setTab] = useState<'today' | 'bullpens'>('today');
+  const [tab, setTab] = useState<'today' | 'drills' | 'bullpens'>('today');
   return (
     <>
       <header className="page-head">
         <h1>Hi {me.first_name}</h1>
         <button className="btn ghost" onClick={onSignOut}>Sign out</button>
       </header>
-      {tab === 'today' ? <Today me={me} /> : <Bullpens me={me} />}
+      {tab === 'today' ? <Today me={me} /> : tab === 'drills' ? <MyDrills me={me} /> : <Bullpens me={me} />}
       <nav className="tabs" aria-label="Sections">
         <a href="#today" className={tab === 'today' ? 'on' : ''} aria-current={tab === 'today' ? 'page' : undefined} onClick={(e) => { e.preventDefault(); setTab('today'); }}>Today</a>
+        <a href="#drills" className={tab === 'drills' ? 'on' : ''} aria-current={tab === 'drills' ? 'page' : undefined} onClick={(e) => { e.preventDefault(); setTab('drills'); }}>My drills</a>
         <a href="#bullpens" className={tab === 'bullpens' ? 'on' : ''} aria-current={tab === 'bullpens' ? 'page' : undefined} onClick={(e) => { e.preventDefault(); setTab('bullpens'); }}>My bullpens</a>
       </nav>
     </>
@@ -158,6 +160,7 @@ function Today({ me }: { me: RemotePlayer }) {
         </section>
       )}
       {showPlan && planFeel !== 'pain' && me.trainer_program.length === 0 && <Cycle feel={planFeel!} lastBullpen={lastBullpen} gamePlan={me.game_plan as GamePlanDays | null | undefined} />}
+      <LogToday me={me} role={planFeel === 'pain' ? 'stop' : me.trainer_program.length ? 'trainer' : (daysFromGamePlan(me.game_plan as GamePlanDays | null | undefined, day) ?? schedule(day, lastBullpen))[0]?.role ?? ''} />
     </>
   );
 }

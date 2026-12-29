@@ -1,6 +1,7 @@
 // Logins for the player app. Usernames and passwords, no email. Runs with the service key, which never leaves the server.
 // bootstrap_coach: the pitching coach's phone proves it holds the team key and gets the one head-coach login.
-// create_player / reset_password: only a signed-in coach of that team.
+// create_player / reset_password: any signed-in coach of that team.
+// add_coach / reset_coach_password / remove_coach / delete_player: only the owner coach (the pitching coach).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const DOMAIN = 'accounts.meridian-pitching-lab.app';
@@ -52,7 +53,7 @@ Deno.serve(async (req) => {
       if (existing?.length) return json({ error: 'This team already has a pitching coach login. Sign in with it.' }, 409);
       const password = randomText(24);
       const login = await newLogin('coach', password);
-      const { error } = await admin.from('coaches').insert({ user_id: login.userId, team_id: team.id });
+      const { error } = await admin.from('coaches').insert({ user_id: login.userId, team_id: team.id, is_owner: true, username: login.username });
       if (error) { await admin.auth.admin.deleteUser(login.userId); throw error; }
       return json({ username: login.username, password });
     }
@@ -60,8 +61,35 @@ Deno.serve(async (req) => {
     const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
     const { data: who } = await admin.auth.getUser(token);
     if (!who?.user) return json({ error: 'Sign in first.' }, 401);
-    const { data: coach } = await admin.from('coaches').select('team_id').eq('user_id', who.user.id).maybeSingle();
-    if (!coach) return json({ error: 'Only the pitching coach can manage logins.' }, 403);
+    const { data: coach } = await admin.from('coaches').select('team_id, is_owner').eq('user_id', who.user.id).maybeSingle();
+    if (!coach) return json({ error: 'Only a coach can manage logins.' }, 403);
+    const ownerOnly = () => json({ error: 'Only the pitching coach can do that.' }, 403);
+
+    if (body.action === 'add_coach') {
+      if (!coach.is_owner) return ownerOnly();
+      const name = String(body.name ?? '').trim().slice(0, 40);
+      if (!name) return json({ error: 'Name is required.' }, 400);
+      const password = kidPassword() + '-' + randomText(4);
+      const login = await newLogin('coach' + (slug(name.split(/\s+/)[0] ?? '') || 'staff'), password);
+      const { error } = await admin.from('coaches').insert({ user_id: login.userId, team_id: coach.team_id, name, username: login.username, is_owner: false });
+      if (error) { await admin.auth.admin.deleteUser(login.userId); throw error; }
+      return json({ user_id: login.userId, username: login.username, password, name });
+    }
+
+    if (body.action === 'reset_coach_password' || body.action === 'remove_coach') {
+      if (!coach.is_owner) return ownerOnly();
+      const { data: c } = await admin.from('coaches').select('user_id, username, is_owner').eq('user_id', String(body.user_id ?? '')).eq('team_id', coach.team_id).maybeSingle();
+      if (!c) return json({ error: 'Coach not found.' }, 404);
+      if (c.is_owner) return json({ error: 'The pitching coach login stays.' }, 400);
+      if (body.action === 'remove_coach') {
+        await admin.auth.admin.deleteUser(c.user_id);
+        return json({ ok: true });
+      }
+      const password = kidPassword() + '-' + randomText(4);
+      const { error } = await admin.auth.admin.updateUserById(c.user_id, { password });
+      if (error) throw error;
+      return json({ username: c.username, password });
+    }
 
     if (body.action === 'create_player') {
       const first = String(body.first_name ?? '').trim();
@@ -89,6 +117,7 @@ Deno.serve(async (req) => {
     }
 
     if (body.action === 'delete_player') {
+      if (!coach.is_owner) return ownerOnly();
       const { data: p } = await admin.from('players').select('id, user_id').eq('id', String(body.player_id ?? '')).eq('team_id', coach.team_id).maybeSingle();
       if (!p) return json({ error: 'Player not found.' }, 404);
       await admin.from('players').delete().eq('id', p.id);

@@ -7,6 +7,7 @@ import type { Athlete, PitchRecord, PitchSession } from '../types';
 import { boiseDate, pool, saveCheckIn } from './bullpen';
 import { SYNC_PUBLIC_KEY, SYNC_URL, ensureTeamKey } from './sync';
 import { gamePlanFor, type GamePlan } from './gamePlan';
+import { throwLabel, type ThrowLog } from './logs';
 
 export const LOGIN_DOMAIN = 'accounts.meridian-pitching-lab.app';
 
@@ -49,7 +50,7 @@ export function usernameToEmail(name: string): string {
 
 // Separate sign-in storage for the coach app and the player app, so one phone can hold both.
 const clients = new Map<string, SupabaseClient>();
-export function client(kind: 'coach' | 'player'): SupabaseClient {
+export function client(kind: 'coach' | 'player' | 'staff'): SupabaseClient {
   let c = clients.get(kind);
   if (!c) {
     c = createClient(SYNC_URL, SYNC_PUBLIC_KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: `mpl-${kind}` } });
@@ -57,12 +58,12 @@ export function client(kind: 'coach' | 'player'): SupabaseClient {
   }
   return c;
 }
-function must<T>(r: { data: T; error: { message: string } | null }): T {
+export function must<T>(r: { data: T; error: { message: string } | null }): T {
   if (r.error) throw new Error(r.error.message);
   return r.data;
 }
 
-async function callAccounts(sb: SupabaseClient | null, body: Record<string, unknown>): Promise<Login> {
+export async function callAccounts(sb: SupabaseClient | null, body: Record<string, unknown>): Promise<Login> {
   const headers: Record<string, string> = { apikey: SYNC_PUBLIC_KEY, 'Content-Type': 'application/json' };
   if (sb) {
     const { data } = await sb.auth.getSession();
@@ -177,7 +178,7 @@ function shiftDays(day: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export interface SyncResult { checkins: number; bullpens: number; focus: number; plans: number }
+export interface SyncResult { checkins: number; bullpens: number; focus: number; plans: number; throws: number }
 
 /**
  * One round trip: brings players' new check-ins onto this phone (they then show in Practice like any check-in),
@@ -189,7 +190,7 @@ export async function syncPlayers(db: LabDB): Promise<SyncResult> {
   const byId = new Map(players.map((p) => [p.id, p]));
   const byLocal = new Map(players.map((p) => [p.local_id, p]));
   const today = boiseDate();
-  const out: SyncResult = { checkins: 0, bullpens: 0, focus: 0, plans: 0 };
+  const out: SyncResult = { checkins: 0, bullpens: 0, focus: 0, plans: 0, throws: 0 };
 
   // Players' check-ins from the last three days.
   const rows = must(await sb.from('player_checkins').select('*').gte('day', shiftDays(today, -3)).order('created_at')) as RemoteCheckin[];
@@ -201,6 +202,27 @@ export async function syncPlayers(db: LabDB): Promise<SyncResult> {
     await saveCheckIn(db, { athleteId: p.local_id, date: r.day, armScale: r.arm_scale, areas: r.areas ?? [], flag: r.flag ?? '', note: 'From his phone', remoteId: r.id });
     out.checkins++;
   }
+
+  // Players' own throwing logs from the last 14 days, so Game readiness counts throwing days at home.
+  // A bullpen or game he logs counts as an outing unless that day was charted here (then the chart counts).
+  const logged = must(await sb.from('player_throws').select('*').gte('day', shiftDays(today, -14))) as ThrowLog[];
+  for (const t of logged) {
+    const p = byId.get(t.player_id);
+    if (!p) continue;
+    const seen = await db.otherThrows.where('athleteId').equals(p.local_id).filter((o) => o.remoteId === t.id).count();
+    if (seen) continue;
+    const charted = await db.pitches.where('athleteId').equals(p.local_id).filter((x) => x.date === t.day).count();
+    const outing = (t.kind === 'bullpen' || t.kind === 'game') && !!t.throws && !charted;
+    await db.otherThrows.add({
+      athleteId: p.local_id, date: t.day, kind: outing ? 'outing' : t.kind === 'other' ? 'other' : 'catch', count: outing ? t.throws! : (t.throws ?? 0),
+      note: `From his phone: ${throwLabel(t.kind)}${t.minutes ? `, ${t.minutes} min` : ''}${t.effort ? `, ${t.effort}%` : ''}`, at: t.created_at, remoteId: t.id,
+    });
+    out.throws++;
+  }
+  // A log he removed on his phone comes off here too.
+  const live = new Set(logged.map((t) => t.id));
+  const gone = await db.otherThrows.where('date').aboveOrEqual(shiftDays(today, -14)).filter((o) => !!o.remoteId && !live.has(o.remoteId)).primaryKeys();
+  if (gone.length) { await db.otherThrows.bulkDelete(gone); out.throws += gone.length; }
 
   // Bullpens from the last 60 days, one summary per pitcher per day pooled across every card (live, helper, paper),
   // open cards included, so a pitcher sees his numbers as soon as he throws.
