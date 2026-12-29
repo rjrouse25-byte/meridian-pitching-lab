@@ -9,7 +9,7 @@ export const CLIPS: string[] = [];
 type P = [number, number];
 /** Head, neck, left shoulder, right shoulder, left elbow, left hand, right elbow, right hand, pelvis, left knee, left foot, right knee, right foot. Right arm = throwing arm. */
 interface Pose { H: P; N: P; Ls: P; Rs: P; Le: P; Lh: P; Re: P; Rh: P; Pv: P; Lk: P; Lf: P; Rk: P; Rf: P }
-type Prop = 'roller' | 'dbR' | 'dbBoth' | 'ball' | 'tube' | 'bench' | 'table' | 'hammer';
+type Prop = 'medball' | 'wall' | 'roller' | 'dbR' | 'dbBoth' | 'ball' | 'tube' | 'bench' | 'table' | 'hammer';
 interface Fig { a: Pose; b: Pose; band?: P; bandBoth?: boolean; props?: Prop[]; label: string; dur?: number }
 
 const side: Pose = { H: [60, 20], N: [60, 31], Ls: [60, 33], Rs: [60, 33], Le: [60, 50], Lh: [62, 64], Re: [61, 50], Rh: [63, 64], Pv: [60, 64], Lk: [60, 85], Lf: [60, 107], Rk: [61, 85], Rf: [61, 107] };
@@ -60,6 +60,16 @@ export const FIGURES: Record<string, Fig> = {
   bandRow: { label: 'Pull the elbows back, squeeze the shoulder blades', band: [112, 50], bandBoth: true, a: p(side, { Re: [76, 48], Rh: [92, 50], Le: [75, 48], Lh: [91, 50] }), b: p(side, { Re: [50, 48], Rh: [66, 50], Le: [49, 48], Lh: [65, 50] }) },
   easyCardio: { label: 'Easy bike or brisk walk', a: p(side, { Re: [54, 48], Rh: [50, 60], Le: [66, 48], Lh: [72, 58], Lk: [66, 86], Lf: [72, 107], Rk: [56, 86], Rf: [48, 107] }), b: p(side, { Re: [66, 48], Rh: [72, 58], Le: [54, 48], Lh: [50, 60], Lk: [56, 86], Lf: [48, 107], Rk: [66, 86], Rf: [72, 107] }) },
   foamRoll: { label: 'Roll slowly over the muscle, never the joint', props: ['roller'], a: { ...sideLying, Pv: [66, 92], Lk: [82, 84], Rk: [82, 82] }, b: { ...sideLying, H: [28, 88], N: [39, 90], Ls: [40, 90], Rs: [40, 89], Le: [50, 93], Lh: [62, 94], Re: [50, 86], Rh: [62, 88], Pv: [74, 92], Lk: [88, 84], Rk: [88, 82] } },
+  // Test day
+  medballRotation: { label: 'Side-on to the wall, swing the ball from the back hip into the wall', props: ['medball', 'wall'], dur: 1.6,
+    a: p(front, { H: [62, 22], N: [61, 33], Ls: [52, 35], Rs: [70, 35], Le: [66, 52], Lh: [80, 66], Re: [78, 50], Rh: [82, 66], Pv: [60, 66], Lk: [50, 86], Lf: [44, 107], Rk: [70, 84], Rf: [76, 107] }),
+    b: p(front, { H: [54, 22], N: [55, 33], Ls: [46, 35], Rs: [64, 35], Le: [36, 44], Lh: [22, 48], Re: [40, 46], Rh: [22, 48], Pv: [58, 66], Lk: [48, 86], Lf: [44, 107], Rk: [66, 88], Rf: [76, 105] }) },
+  broadJump: { label: 'Swing the arms, jump forward off two feet, stick the landing', dur: 1.8,
+    a: { H: [34, 50], N: [36, 60], Ls: [36, 62], Rs: [36, 62], Le: [28, 76], Lh: [18, 84], Re: [29, 76], Rh: [19, 84], Pv: [28, 84], Lk: [42, 94], Lf: [30, 107], Rk: [43, 94], Rf: [31, 107] },
+    b: { H: [96, 44], N: [94, 55], Ls: [94, 57], Rs: [94, 57], Le: [104, 66], Lh: [112, 60], Re: [105, 66], Rh: [113, 60], Pv: [84, 80], Lk: [98, 92], Lf: [88, 107], Rk: [99, 92], Rf: [89, 107] } },
+  stridePush: { label: 'Stride like your delivery and push the ball with both hands, flat ground', props: ['medball'], dur: 1.8,
+    a: p(side, { H: [54, 22], N: [55, 33], Ls: [56, 35], Rs: [55, 35], Le: [44, 50], Lh: [40, 62], Re: [45, 50], Rh: [41, 62], Pv: [58, 64], Lk: [66, 80], Lf: [62, 96], Rk: [56, 86], Rf: [54, 107] }),
+    b: p(side, { H: [74, 30], N: [70, 39], Ls: [70, 41], Rs: [70, 41], Le: [84, 40], Lh: [98, 36], Re: [85, 40], Rh: [99, 36], Pv: [62, 68], Lk: [80, 88], Lf: [88, 107], Rk: [52, 86], Rf: [42, 104] }) },
   lowerCore: { label: 'Lower body and core', a: p(side, { Re: [68, 42], Rh: [80, 40], Le: [66, 42], Lh: [78, 40] }), b: p(side, { H: [66, 40], N: [64, 50], Ls: [64, 52], Rs: [64, 52], Pv: [48, 80], Lk: [70, 84], Lf: [62, 107], Rk: [71, 84], Rf: [63, 107], Re: [76, 56], Rh: [90, 54], Le: [75, 56], Lh: [89, 54] }) },
 };
 
@@ -105,6 +115,7 @@ export function ExerciseFigure({ id, size = 96 }: { id: string; size?: number })
     <svg className="ex-fig" viewBox="0 0 120 112" width={size} height={size * 112 / 120} role="img" aria-label={f.label}>
       <line x1="2" y1="109" x2="118" y2="109" className="fig-ground" />
       {props.includes('bench') && <rect x="20" y="72" width="80" height="6" rx="2" className="fig-prop" />}
+      {props.includes('wall') && <rect x="2" y="8" width="5" height="101" className="fig-prop" />}
       {props.includes('roller') && <circle cx="38" cy="100" r="6" className="fig-prop" />}
       {props.includes('table') && <rect x="50" y="64" width="50" height="5" rx="2" className="fig-prop" />}
       {f.band && <Line a1={f.band} a2={a.Rh} b1={f.band} b2={b.Rh} dur={dur} cls="fig-band" />}
@@ -115,6 +126,7 @@ export function ExerciseFigure({ id, size = 96 }: { id: string; size?: number })
       {props.includes('ball') && <Dot a={a.Rh} b={b.Rh} r={3.5} dur={dur} cls="fig-ball" />}
       {(props.includes('dbR') || props.includes('dbBoth')) && <Dot a={a.Rh} b={b.Rh} r={4.5} dur={dur} cls="fig-db" />}
       {props.includes('dbBoth') && <Dot a={a.Lh} b={b.Lh} r={4.5} dur={dur} cls="fig-db" />}
+      {props.includes('medball') && <Dot a={a.Rh} b={b.Rh} r={7} dur={dur} cls="fig-medball" />}
       {props.includes('tube') && <Dot a={a.Rh} b={b.Rh} r={5} dur={dur} cls="fig-tube" />}
       {props.includes('hammer') && (
         <line x1={a.Rh[0]} y1={a.Rh[1] - 14} x2={a.Rh[0]} y2={a.Rh[1] + 4} className="fig-hammer">

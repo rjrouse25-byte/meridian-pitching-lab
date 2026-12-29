@@ -5,6 +5,7 @@ import { db, displayName, newId } from '../db';
 import { navigate, useObjectUrl } from '../components/common';
 import { PhotoPicker } from '../components/PhotoPicker';
 import { BullpenHistory } from '../components/BullpenHistory';
+import { TestHistory } from './TestDay';
 import { findDuplicate } from '../lib/names';
 import { buildAids } from '../lib/mnemonics';
 import { GRADES, gradeFromGradYear, gradYearFromGrade } from '../lib/grade';
@@ -172,6 +173,8 @@ export function AthleteForm({ id, staff = false }: { id: string; staff?: boolean
           </table>
         </section>
       )}
+
+      {!isNew && <TestHistory athleteId={id} />}
 
       {!isNew && stored && <PlayerAppPanel athlete={stored} />}
 

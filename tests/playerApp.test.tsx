@@ -1,3 +1,4 @@
+import { blankTest } from '../src/lib/testDay';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -69,7 +70,7 @@ const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Boise' }).fo
 const P1: Record<string, unknown> = { id: 'p1', user_id: 'u1', local_id: 'L1', first_name: 'Avery', last_name: 'Stone', username: 'averys', arm_permission: true, focus: ['Stay tall'], trainer_program: [] as string[], trainer_note: '', active: true };
 
 beforeEach(() => {
-  server.tables = { users: [{ id: 'u1', email: 'averys@accounts.meridian-pitching-lab.app', password: 'abcd-efgh' }], players: [{ ...P1 }], player_checkins: [], player_bullpens: [], player_throws: [], player_armcare: [], drills: [], drill_logs: [] };
+  server.tables = { users: [{ id: 'u1', email: 'averys@accounts.meridian-pitching-lab.app', password: 'abcd-efgh' }], players: [{ ...P1 }], player_checkins: [], player_bullpens: [], player_throws: [], player_armcare: [], drills: [], drill_logs: [], player_tests: [] };
   server.session = null;
   server.writes = [];
   localStorage.clear();
@@ -171,6 +172,22 @@ describe('coach phone sync', () => {
     server.tables.users.push({ id: 'c1', email: 'coach@accounts.meridian-pitching-lab.app', password: 'x' });
   });
 
+  it('sends his test day bests without height or body weight, and takes a deleted test day off', async () => {
+    await seedFictional(db);
+    const a = (await db.athletes.toArray())[0];
+    server.tables.players[0].local_id = a.id;
+    await db.tests.put({ ...blankTest(a.id, today, 6), heightIn: 70, weightLb: 165, jumpIn: [88, 91, null], mbThrowSide: [40, 42, 41] });
+    const r = await syncPlayers(db);
+    expect(r.tests).toBe(1);
+    const row = server.tables.player_tests[0] as { results: Record<string, unknown> };
+    expect(row.results).toEqual({ day: today, ballLb: 6, jumpIn: 91, mbThrowSide: 42, mbGloveSide: null, strideMph: null });
+    expect(JSON.stringify(row)).not.toMatch(/165|weight|height/i);
+    expect((await syncPlayers(db)).tests).toBe(0);
+    await db.tests.clear();
+    expect((await syncPlayers(db)).tests).toBe(1);
+    expect(server.tables.player_tests).toHaveLength(0);
+  });
+
   it('brings a player\u2019s pain check-in onto the phone once, as a hold, and publishes his bullpen and focus', async () => {
     await seedFictional(db);
     const a = (await db.athletes.toArray())[0];
@@ -185,7 +202,7 @@ describe('coach phone sync', () => {
     ]);
 
     const r1 = await syncPlayers(db);
-    expect(r1).toEqual({ checkins: 1, bullpens: 1, focus: 1, plans: 1, throws: 0 });
+    expect(r1).toEqual({ checkins: 1, bullpens: 1, focus: 1, plans: 1, throws: 0, tests: 0 });
     const day = await loadDay(db, a.id, today);
     expect(day.gate.canThrow).toBe(false);
     expect(day.concerns.some((c) => c.kind === 'pain' && c.blocking)).toBe(true);
@@ -200,7 +217,7 @@ describe('coach phone sync', () => {
     expect(JSON.stringify(gp)).not.toMatch(/pain|trainer|concern/i);
 
     // Running again changes nothing.
-    expect(await syncPlayers(db)).toEqual({ checkins: 0, bullpens: 0, focus: 0, plans: 0, throws: 0 });
+    expect(await syncPlayers(db)).toEqual({ checkins: 0, bullpens: 0, focus: 0, plans: 0, throws: 0, tests: 0 });
     // A new pitch sends the bullpen again.
     await db.pitches.add({ id: 's1:3', sessionId: 's1', athleteId: a.id, date: today, seq: 3, pitchType: 'Fastball', call: 'Z', mph: 74, source: 'live', at, start: 'Windup' });
     expect((await syncPlayers(db)).bullpens).toBe(1);

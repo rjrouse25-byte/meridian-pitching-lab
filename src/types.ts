@@ -234,3 +234,23 @@ export interface OtherThrows {
   /** From a player's own throwing log on his phone: the server row it came from. */
   remoteId?: string;
 }
+
+// ---------------------------------------------------------------------------
+// Test day (database version 4): a short battery every 6 to 8 weeks. Physical records:
+// coaches and that player only, never in rankings, Stats, Depth or role decisions.
+
+/** One pitcher's results on one test day. Each attempt is kept; the best one counts. Blank attempts are null. */
+export interface TestDay {
+  id: string; // `${athleteId}:${date}`
+  athleteId: string;
+  date: string; // Boise calendar date
+  heightIn: number | null; // measured, shoes off. Coach-only.
+  weightLb: number | null; // measured, same scale, morning. Coach-only, never shown to players.
+  jumpIn: Array<number | null>; // broad jump, inches to the back heel, up to 3
+  ballLb: number | null; // med ball weight used for every throw below
+  mbThrowSide: Array<number | null>; // rotational throw, throwing-arm side, mph, up to 3
+  mbGloveSide: Array<number | null>; // rotational throw, glove side, mph, up to 3
+  strideMph: Array<number | null>; // optional stride-and-push throw, flat ground, mph, up to 3
+  note: string;
+  updatedAt: string;
+}

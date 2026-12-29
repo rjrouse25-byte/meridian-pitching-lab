@@ -488,3 +488,27 @@ body, button, input, select, textarea { word-spacing: .08em; }
 .fig-hammer { stroke: #4b5563; stroke-width: 3; stroke-linecap: round; }
 .fig-prop { fill: #d6d9df; }
 .ex-list:has(> .ex-item) { padding-left: 0; list-style: none; }
+.fig-medball { fill: #8b5e34; stroke: #5c3d20; stroke-width: 1.5; }
+/* Test day */
+.test-list { list-style: none; margin: 0; padding: 0; }
+.test-row { padding: 0; }
+.test-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; width: 100%; text-align: left; background: none; border: 0; padding: 14px 16px; font: inherit; color: inherit; }
+.test-head .hint { flex-basis: 100%; }
+.test-entry { padding: 0 16px 16px; }
+.test-entry section { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
+.test-entry h3 { margin: 0 0 4px; }
+.attempts { margin: 8px 0; }
+.attempt-boxes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 4px; }
+.attempt-boxes input { text-align: center; font-size: 1.15rem; }
+.ft-in { display: flex; gap: 6px; align-items: center; }
+.ft-in input { width: 4.5em; }
+.howto { margin: 4px 0 6px; }
+.howto-body { display: flex; gap: 12px; align-items: flex-start; margin-top: 6px; }
+.howto-body ol { margin: 0; padding-left: 20px; flex: 1; }
+.howto-body li { margin-bottom: 4px; }
+.btn.small { padding: 4px 10px; font-size: .9rem; min-height: 0; }
+.delta { font-weight: 600; }
+.delta.up { color: #2e7d32; }
+.delta.down { color: #b23a2e; }
+.private-tag { font-size: .75rem; }
+@media (max-width: 420px) { .howto-body { flex-direction: column; } }

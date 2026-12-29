@@ -1,6 +1,6 @@
 // The player's own logs: arm care done today, what he threw, and his drills with his progress.
 import { useCallback, useEffect, useState } from 'react';
-import { client, type RemotePlayer } from '../lib/playerApp';
+import { client, player, type RemotePlayer, type TestSummary } from '../lib/playerApp';
 import { THROW_KINDS, drillProgress, logs, shift, throwLabel, type ArmCareLog, type Drill, type DrillLog, type ThrowKind, type ThrowLog } from '../lib/logs';
 import { boiseDay } from './PlanPage';
 
@@ -131,11 +131,49 @@ export function MyDrills({ me }: { me: RemotePlayer }) {
 
   if (error) return <p className="error">{error}</p>;
   if (!drills) return <p className="hint">Loading&hellip;</p>;
-  if (!drills.length) return <p className="hint">No drills yet. Your coach adds yours here.</p>;
   return (
-    <section aria-label="My drills">
-      <h2>My drills</h2>
-      {drills.map((d) => <DrillCard key={d.id} d={d} all={all}><LogDrill d={d} me={me} day={day} today={all.filter((l) => l.drill_id === d.id && l.day === day)} onDone={load} /></DrillCard>)}
+    <>
+      <section aria-label="My drills">
+        <h2>My drills</h2>
+        {!drills.length && <p className="hint">No drills yet. Your coach adds yours here.</p>}
+        {drills.map((d) => <DrillCard key={d.id} d={d} all={all}><LogDrill d={d} me={me} day={day} today={all.filter((l) => l.drill_id === d.id && l.day === day)} onDone={load} /></DrillCard>)}
+      </section>
+      <MyTests me={me} />
+    </>
+  );
+}
+
+const TEST_ROWS: Array<[keyof Omit<TestSummary, 'day' | 'ballLb'>, string, string, boolean]> = [
+  ['jumpIn', 'Broad jump', 'in', false],
+  ['mbThrowSide', 'Med ball, throwing side', 'mph', true],
+  ['mbGloveSide', 'Med ball, glove side', 'mph', true],
+  ['strideMph', 'Stride push throw', 'mph', true],
+];
+
+/** His own test day results: latest best and change since his last test. Med ball numbers compare only with the same ball. */
+export function MyTests({ me }: { me: RemotePlayer }) {
+  const [tests, setTests] = useState<TestSummary[] | null>(null);
+  useEffect(() => { player.tests(me.id).then(setTests).catch(() => setTests([])); }, [me.id]);
+  if (!tests || !tests.length) return null;
+  const latest = tests[tests.length - 1];
+  return (
+    <section aria-label="My tests">
+      <h2>My tests</h2>
+      <p className="hint">Test day, {latest.day}. Compared only with your own last test.</p>
+      {TEST_ROWS.map(([k, label, unit, ball]) => {
+        const mine = tests.filter((t) => t[k] !== null && (!ball || t.ballLb === latest.ballLb));
+        const now = latest[k];
+        if (now === null) return null;
+        const before = mine.length >= 2 ? mine[mine.length - 2][k]! : null;
+        const diff = before === null ? null : Math.round((now - before) * 10) / 10;
+        return (
+          <div key={k} className="panel drill">
+            <h3>{label}</h3>
+            <p><strong>{now} {unit}</strong>{diff !== null && <> <span className={`delta ${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}`}>{diff > 0 ? '+' : ''}{diff} {unit}</span> since last test</>}{ball && latest.ballLb ? <span className="hint"> ({latest.ballLb} lb ball)</span> : null}</p>
+            <Sparkline values={mine.map((t) => t[k]!)} label={`${label} over ${mine.length} tests`} />
+          </div>
+        );
+      })}
     </section>
   );
 }

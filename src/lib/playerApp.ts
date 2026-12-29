@@ -3,8 +3,9 @@
 // the pitching coach sees his team; a player sees only himself.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { LabDB } from '../db';
-import type { Athlete, PitchRecord, PitchSession } from '../types';
+import type { Athlete, PitchRecord, PitchSession, TestDay } from '../types';
 import { boiseDate, pool, saveCheckIn } from './bullpen';
+import { best } from './testDay';
 import { SYNC_PUBLIC_KEY, SYNC_URL, ensureTeamKey } from './sync';
 import { gamePlanFor, type GamePlan } from './gamePlan';
 import { throwLabel, type ThrowLog } from './logs';
@@ -180,7 +181,14 @@ function shiftDays(day: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export interface SyncResult { checkins: number; bullpens: number; focus: number; plans: number; throws: number }
+export interface SyncResult { checkins: number; bullpens: number; focus: number; plans: number; throws: number; tests: number }
+
+/** What a player sees from one test day: his best results and the ball weight. Never his height or body weight. */
+export interface TestSummary { day: string; ballLb: number | null; jumpIn: number | null; mbThrowSide: number | null; mbGloveSide: number | null; strideMph: number | null }
+
+export function testSummary(t: TestDay): TestSummary {
+  return { day: t.date, ballLb: t.ballLb, jumpIn: best(t.jumpIn), mbThrowSide: best(t.mbThrowSide), mbGloveSide: best(t.mbGloveSide), strideMph: best(t.strideMph) };
+}
 
 /**
  * One round trip: brings players' new check-ins onto this phone (they then show in Practice like any check-in),
@@ -192,7 +200,7 @@ export async function syncPlayers(db: LabDB): Promise<SyncResult> {
   const byId = new Map(players.map((p) => [p.id, p]));
   const byLocal = new Map(players.map((p) => [p.local_id, p]));
   const today = boiseDate();
-  const out: SyncResult = { checkins: 0, bullpens: 0, focus: 0, plans: 0, throws: 0 };
+  const out: SyncResult = { checkins: 0, bullpens: 0, focus: 0, plans: 0, throws: 0, tests: 0 };
 
   // Players' check-ins from the last three days.
   const rows = must(await sb.from('player_checkins').select('*').gte('day', shiftDays(today, -3)).order('created_at')) as RemoteCheckin[];
@@ -242,6 +250,27 @@ export async function syncPlayers(db: LabDB): Promise<SyncResult> {
     must(await sb.from('player_bullpens').upsert({ id: `${p.id}:${list[0].date}`, player_id: p.id, day: list[0].date, summary, updated_at: new Date().toISOString() }));
     sent[`d:${key}`] = stamp;
     out.bullpens++;
+  }
+
+  // Test day bests (no height or body weight). Sent when they change; a test day deleted here comes off his phone.
+  const tests = await db.tests.filter((t) => byLocal.has(t.athleteId)).toArray();
+  const liveTests = new Set<string>();
+  for (const t of tests) {
+    const p = byLocal.get(t.athleteId)!;
+    const sum = testSummary(t);
+    if (sum.jumpIn === null && sum.mbThrowSide === null && sum.mbGloveSide === null && sum.strideMph === null) continue;
+    const id = `${p.id}:${t.date}`;
+    liveTests.add(id);
+    const stamp = JSON.stringify(sum);
+    if (sent[`t:${id}`] === stamp) continue;
+    must(await sb.from('player_tests').upsert({ id, player_id: p.id, day: t.date, results: sum, updated_at: new Date().toISOString() }));
+    sent[`t:${id}`] = stamp;
+    out.tests++;
+  }
+  for (const key of Object.keys(sent).filter((k) => k.startsWith('t:') && !liveTests.has(k.slice(2)))) {
+    must(await sb.from('player_tests').delete().eq('id', key.slice(2)));
+    delete sent[key];
+    out.tests++;
   }
 
   // Focus points typed on this phone.
@@ -305,5 +334,9 @@ export const player = {
   async bullpens(playerId: string): Promise<BullpenSummary[]> {
     const rows = must(await client('player').from('player_bullpens').select('summary, day').eq('player_id', playerId).order('day', { ascending: false }).limit(40)) as Array<{ summary: BullpenSummary }>;
     return rows.map((r) => r.summary);
+  },
+  async tests(playerId: string): Promise<TestSummary[]> {
+    const rows = must(await client('player').from('player_tests').select('results, day').eq('player_id', playerId).order('day')) as Array<{ results: TestSummary }>;
+    return rows.map((r) => r.results);
   },
 };
