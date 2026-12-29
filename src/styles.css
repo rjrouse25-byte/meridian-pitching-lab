@@ -471,3 +471,20 @@ a.btn { text-decoration: none; }
 /* Merriweather Sans sets words close together; a little more space reads better on a phone. */
 body, button, input, select, textarea { word-spacing: .08em; }
 @media (max-width: 430px) { .staff-table { font-size: 13px; } }
+/* Exercise pictures */
+.ex-list li.ex-item { display: flex; gap: 12px; align-items: flex-start; }
+.ex-text { flex: 1; min-width: 0; }
+.ex-fig, .ex-clip { flex: none; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+.ex-clip { height: auto; object-fit: cover; }
+.fig-ground { stroke: #c9ccd3; stroke-width: 1.5; }
+.fig-body { stroke: #00274c; stroke-width: 5; stroke-linecap: round; }
+.fig-arm { stroke: #ffcb05; stroke-width: 5.5; stroke-linecap: round; }
+.fig-head { fill: #00274c; }
+.fig-band { stroke: #2e7d32; stroke-width: 2; stroke-dasharray: 3 2; }
+.fig-anchor { fill: #6b7280; }
+.fig-ball { fill: #fff; stroke: #b23a2e; stroke-width: 1.5; }
+.fig-db { fill: #4b5563; }
+.fig-tube { fill: none; stroke: #4b5563; stroke-width: 3; }
+.fig-hammer { stroke: #4b5563; stroke-width: 3; stroke-linecap: round; }
+.fig-prop { fill: #d6d9df; }
+.ex-list:has(> .ex-item) { padding-left: 0; list-style: none; }

@@ -3,6 +3,7 @@ import { player, type BullpenSummary, type RemoteCheckin, type RemotePlayer } fr
 import { AREAS, DAYS, FEELS, PLAN_STATUS, feelFromCheckIn, planFor, type DayKind, type Feel, type Plan } from './plans';
 import { ROLE_LABEL, daysFromGamePlan, planForRole, schedule, type GamePlanDays } from './cycle';
 import { LogToday, MyDrills } from './PlayerLogs';
+import { ExerciseFigure } from './figures';
 import { Brand } from '../components/Brand';
 import { useTopOn } from '../components/common';
 
@@ -362,9 +363,12 @@ function PlanView({ plan, feel, day, onReset, resetLabel, hideReset }: { plan: P
           {b.items.length > 0 && (
             <ol className="ex-list">
               {b.items.map((x) => (
-                <li key={x.id}>
-                  <strong>{x.name}</strong>{x.dose && <span className="dose"> {x.dose}</span>}
-                  <div className="hint">{x.how}</div>
+                <li key={x.id} className="ex-item">
+                  <ExerciseFigure id={x.id} />
+                  <div className="ex-text">
+                    <strong>{x.name}</strong>{x.dose && <span className="dose"> {x.dose}</span>}
+                    <div className="hint">{x.how}</div>
+                  </div>
                 </li>
               ))}
             </ol>
