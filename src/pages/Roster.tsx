@@ -19,7 +19,7 @@ export function Roster() {
   const pickOrder = (o: 'best' | 'name') => { setOrder(o); localStorage.setItem('roster-order', o); };
   // Same order as Best overall on the Stats tab. Pitchers without enough bullpen data follow, A to Z.
   const place = useLiveQuery(async () => {
-    const [list, sessions, pitches] = await Promise.all([db.athletes.filter((a) => !a.archived).toArray(), db.sessions.toArray(), db.pitches.toArray()]);
+    const [list, sessions, pitches] = await Promise.all([db.athletes.filter((a) => !a.archived && !a.staff).toArray(), db.sessions.toArray(), db.pitches.toArray()]);
     const progress = new Map(list.map((a) => [a.id, pitcherProgress(a.id, sessions, pitches, [])]));
     return new Map(rankOverall(list.map((a) => a.id), progress, readStandards()).map((r, i) => [r.athleteId, i + 1]));
   }, []);
@@ -27,6 +27,7 @@ export function Roster() {
   const list = useMemo(() => {
     const nq = normalize(q);
     return (athletes ?? [])
+      .filter((a) => !a.staff)
       .filter((a) => showArchived || !a.archived)
       .filter((a) => grade === null || gradeFromGradYear(a.gradYear) === grade)
       .filter((a) => !hand || a.throws === hand)
@@ -70,7 +71,7 @@ export function Roster() {
         </div>
       ) : (
         <>
-          <p className="count">{list.length} of {athletes.filter((a) => showArchived || !a.archived).length}</p>
+          <p className="count">{list.length} of {athletes.filter((a) => !a.staff && (showArchived || !a.archived)).length}</p>
           <div className="grid">
             {list.map((a) => (
               <button key={a.id} className={`card ${a.archived ? 'archived' : ''}`} onClick={() => navigate(`/athlete/${a.id}`)}>
@@ -88,6 +89,20 @@ export function Roster() {
           <label className="toggle">
             <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived players
           </label>
+          <section className="panel coaches-section">
+            <h2>Coaches</h2>
+            <p className="hint">Your own pitcher profile, for testing the player app and logging your own throwing. Kept out of the roster, Stats, Depth and the name trainer.</p>
+            <div className="grid">
+              {athletes.filter((a) => a.staff && !a.archived).map((a) => (
+                <button key={a.id} className="card" onClick={() => navigate(`/athlete/${a.id}`)}>
+                  <Photo athlete={a} size={112} />
+                  <span className="card-name">{a.firstName}</span>
+                  <span className="card-last">{a.lastName}</span>
+                </button>
+              ))}
+            </div>
+            <button className="btn" onClick={() => navigate('/athlete/new?staff=1')}>Add a coach profile</button>
+          </section>
         </>
       )}
     </div>

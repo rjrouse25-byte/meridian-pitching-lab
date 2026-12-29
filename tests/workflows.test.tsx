@@ -53,6 +53,22 @@ describe('roster', () => {
     expect(saved.mnemonic).not.toBe('');
   });
 
+  it('a coach profile lives under Coaches, out of the player count, Stats and the name trainer', async () => {
+    await seedFictional(db);
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add a coach profile' }));
+    expect(await screen.findByText('New coach profile')).toBeTruthy();
+    await user.type(screen.getByLabelText('First name'), 'Coach');
+    await user.type(screen.getByLabelText('Last name'), 'Tester');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('12 of 12')).toBeTruthy();
+    const coaches = screen.getByRole('heading', { name: 'Coaches' }).closest('section')!;
+    expect(within(coaches as HTMLElement).getByText('Tester')).toBeTruthy();
+    const saved = (await db.athletes.toArray()).find((a) => a.lastName === 'Tester')!;
+    expect(saved.staff).toBe(true);
+  });
+
   it('asks for a confirmation before adding a second player with the same name', async () => {
     await db.athletes.add({ id: 'a1', firstName: 'Sam', lastName: 'Lee', preferredName: '', pronunciation: '', birthDate: '', gradYear: null, level: '', jersey: '', throws: '', positions: [], photo: null, pronunciationAudio: null, faceCue: '', mnemonic: '', fictional: true, archived: false, createdAt: '', updatedAt: '' });
     render(<App />);

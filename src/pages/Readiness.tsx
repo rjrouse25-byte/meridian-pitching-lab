@@ -48,7 +48,7 @@ export function ReadinessBar({ r, team }: { r: R; team: GameTeam }) {
 export function Readiness() {
   const today = boiseDate();
   const rows = useLiveQuery(async () => {
-    const [athletes, depth] = await Promise.all([db.athletes.filter((a) => !a.archived).toArray(), db.depth.get('main')]);
+    const [athletes, depth] = await Promise.all([db.athletes.filter((a) => !a.archived && !a.staff).toArray(), db.depth.get('main')]);
     const out = await Promise.all(athletes.map((a) => loadOne(a, today, depth)));
     return out.sort((x, y) => (x.team === y.team ? 0 : x.team === 'Varsity' ? -1 : 1)
       || STATE_ORDER[x.r.state] - STATE_ORDER[y.r.state]

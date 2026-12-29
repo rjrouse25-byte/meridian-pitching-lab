@@ -36,8 +36,8 @@ const MORE_PATHS = ['/more', '/practice', '/train', '/intake', '/settings'];
 export function App() {
   const route = useHashRoute();
   useTopOn(route);
-  const athleteMatch = /^\/athlete\/(.+)$/.exec(route);
   const [path, query = ''] = route.split('?');
+  const athleteMatch = /^\/athlete\/(.+)$/.exec(path);
   const param = (k: string) => new URLSearchParams(query).get(k);
   const groupMatch = /^\/practice\/group\/(.+)$/.exec(path);
   const cardMatch = /^\/practice\/card\/(.+)$/.exec(path);
@@ -55,7 +55,7 @@ export function App() {
   else if (path === '/depth') page = <DepthChart />;
   else if (path === '/more') page = <More />;
   else if (path.startsWith('/progress')) page = <Progress />;
-  else if (athleteMatch) page = <AthleteForm key={athleteMatch[1]} id={decodeURIComponent(athleteMatch[1])} />;
+  else if (athleteMatch) page = <AthleteForm key={athleteMatch[1] + query} id={decodeURIComponent(athleteMatch[1])} staff={param('staff') === '1'} />;
   else if (route.startsWith('/train')) page = <Trainer />;
   else if (route.startsWith('/intake')) page = <Intake />;
   else if (route.startsWith('/settings')) page = <Settings />;

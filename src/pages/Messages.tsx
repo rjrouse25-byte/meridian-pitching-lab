@@ -16,7 +16,7 @@ export function Messages({ date: given }: { date?: string | null }) {
       db.checkins.where('date').equals(date).toArray(),
       db.sessions.where('date').equals(date).filter((s) => s.status === 'finished').toArray(),
       db.concerns.toArray(),
-      db.athletes.toArray(),
+      db.athletes.filter((a) => !a.staff).toArray(),
     ]);
     const pitches = await db.pitches.where('date').equals(date).toArray();
     const ids = new Set([...checkins.map((c) => c.athleteId), ...sessions.map((s) => s.athleteId)]);

@@ -16,7 +16,7 @@ const SESSION_MS = 5 * 60 * 1000;
 const LEARN_BATCH = 5;
 
 export function Trainer() {
-  const athletes = useLiveQuery(() => db.athletes.filter((a) => !a.archived).toArray(), []);
+  const athletes = useLiveQuery(() => db.athletes.filter((a) => !a.archived && !a.staff).toArray(), []);
   const cards = useLiveQuery(() => db.memory.toArray(), []);
   const reviews = useLiveQuery(() => db.reviews.toArray(), []);
   const confusions = useLiveQuery(() => db.confusions.toArray(), []);

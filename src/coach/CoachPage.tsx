@@ -74,7 +74,7 @@ function CoachSignIn({ onDone }: { onDone: () => Promise<void> }) {
 }
 
 async function loadTeam(today: string): Promise<Team> {
-  const players = (must(await sb().from('players').select('id, local_id, first_name, last_name, username, arm_permission, focus, trainer_program, trainer_note, game_plan, active').eq('active', true).order('first_name')) as RemotePlayer[])
+  const players = (must(await sb().from('players').select('id, local_id, first_name, last_name, username, arm_permission, focus, trainer_program, trainer_note, game_plan, staff, active').eq('active', true).order('first_name')) as RemotePlayer[])
     .map((p) => ({ ...p, focus: p.focus ?? [], trainer_program: p.trainer_program ?? [], trainer_note: p.trainer_note ?? '' }));
   const ids = players.map((p) => p.id);
   const from = shift(today, -42);
@@ -146,7 +146,7 @@ function CoachHome({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
 }
 
 function TeamTable({ team, today, onOpen }: { team: Team; today: string; onOpen: (id: string) => void }) {
-  const rows = useMemo(() => team.players.map((p) => {
+  const rows = useMemo(() => team.players.filter((p) => !p.staff).map((p) => {
     const flags = flagsFor(p, team, today);
     const last = team.checkins.filter((c) => c.player_id === p.id).at(-1);
     const t = team.throws.filter((x) => x.player_id === p.id);
@@ -157,7 +157,15 @@ function TeamTable({ team, today, onOpen }: { team: Team; today: string; onOpen:
     return { p, flags, last, throwDays: throwingDays(t, today), care: care.length, pen, drills: drills.length, order };
   }).sort((a, b) => a.order - b.order || a.p.first_name.localeCompare(b.p.first_name)), [team, today]);
 
-  if (!rows.length) return <p className="hint">No pitchers have logins yet. The pitching coach gives them out from each pitcher&rsquo;s page on his phone.</p>;
+  const coaches = team.players.filter((p) => p.staff);
+  const coachList = coaches.length > 0 && (
+    <section className="panel">
+      <h2>Coaches</h2>
+      <p className="hint">Coach profiles, kept out of the pitcher list.</p>
+      <ul className="log-list">{coaches.map((p) => <li key={p.id}><a href={`#p-${p.id}`} onClick={(e) => { e.preventDefault(); onOpen(p.id); }}>{p.first_name} {p.last_name}</a></li>)}</ul>
+    </section>
+  );
+  if (!rows.length) return <>{coachList}<p className="hint">No pitchers have logins yet. The pitching coach gives them out from each pitcher&rsquo;s page on his phone.</p></>;
   return (
     <>
       <p className="hint">Last 7 days. Tap a pitcher for everything he logged.</p>
@@ -176,6 +184,7 @@ function TeamTable({ team, today, onOpen }: { team: Team; today: string; onOpen:
           ))}
         </tbody>
       </table>
+      {coachList}
     </>
   );
 }

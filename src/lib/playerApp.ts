@@ -22,6 +22,8 @@ export interface RemotePlayer {
   trainer_program: string[];
   trainer_note: string;
   game_plan?: GamePlan | null;
+  /** A coach's own profile: listed under Coaches in the coach view, not with the pitchers. */
+  staff?: boolean;
   active: boolean;
 }
 export interface RemoteCheckin { id: string; player_id: string; day: string; arm_scale: number | null; areas: string[]; flag: '' | 'pain' | 'restriction'; created_at: string }
@@ -186,7 +188,7 @@ export interface SyncResult { checkins: number; bullpens: number; focus: number;
  */
 export async function syncPlayers(db: LabDB): Promise<SyncResult> {
   const sb = await ensureCoach();
-  const players = (must(await sb.from('players').select('id, local_id, focus, active')) as Array<Pick<RemotePlayer, 'id' | 'local_id' | 'focus' | 'active'>>);
+  const players = (must(await sb.from('players').select('id, local_id, focus, active, staff')) as Array<Pick<RemotePlayer, 'id' | 'local_id' | 'focus' | 'active' | 'staff'>>);
   const byId = new Map(players.map((p) => [p.id, p]));
   const byLocal = new Map(players.map((p) => [p.local_id, p]));
   const today = boiseDate();
@@ -247,6 +249,7 @@ export async function syncPlayers(db: LabDB): Promise<SyncResult> {
   for (const a of athletes) {
     if (!a) continue;
     const p = byLocal.get(a.id)!;
+    if (!!a.staff !== !!p.staff) must(await sb.from('players').update({ staff: !!a.staff }).eq('id', p.id));
     const focus = (a.focus ?? []).map((f) => f.trim()).filter(Boolean).slice(0, 2);
     if (JSON.stringify(focus) === JSON.stringify(p.focus ?? [])) continue;
     must(await sb.from('players').update({ focus }).eq('id', p.id));

@@ -310,6 +310,18 @@ describe('coach view', () => {
     expect(screen.queryByRole('button', { name: 'Give a coach login' })).toBeNull();
   });
 
+  it('coach profiles show under Coaches, not in the pitcher list', async () => {
+    const user = userEvent.setup();
+    server.tables.players.push({ ...P1, id: 'p3', user_id: 'u3', local_id: 'L3', first_name: 'Rob', last_name: 'Coachman', username: 'robc', staff: true });
+    server.session = { user: { id: 'c2' }, access_token: 't' };
+    render(<CoachPage />);
+    const rows = await screen.findAllByRole('row');
+    expect(rows.map((r) => r.textContent).join(' ')).not.toMatch(/Coachman/);
+    const sec = screen.getByRole('heading', { name: 'Coaches' }).closest('section')!;
+    expect(sec.textContent).toMatch(/Rob Coachman/);
+    void user;
+  });
+
   it('a player login is not a coach login', async () => {
     const user = userEvent.setup();
     render(<CoachPage />);

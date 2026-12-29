@@ -24,6 +24,8 @@ export interface Athlete {
   /** The coach's one or two current priorities for him, used in his messages. */
   focus?: string[];
   fictional: boolean;
+  /** A coach's own pitcher profile: for testing the player app and his own throwing. Kept out of the roster, rankings, depth chart and name trainer. */
+  staff?: boolean;
   archived: boolean;
   createdAt: string;
   updatedAt: string;

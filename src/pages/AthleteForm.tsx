@@ -22,12 +22,12 @@ function blank(): Athlete {
   };
 }
 
-export function AthleteForm({ id }: { id: string }) {
+export function AthleteForm({ id, staff = false }: { id: string; staff?: boolean }) {
   const isNew = id === 'new';
   const stored = useLiveQuery<Athlete | undefined | null>(async () => (isNew ? null : (await db.athletes.get(id)) ?? null), [id]);
   const intakes = useLiveQuery<IntakeRecord[]>(async () => (isNew ? [] : db.intakes.where('athleteId').equals(id).toArray()), [id]);
   const arm = useLiveQuery(async () => (isNew ? [] : (await db.checkins.where('athleteId').equals(id).toArray()).filter((c) => typeof c.armScale === 'number' || c.flag).sort((x, y) => y.at.localeCompare(x.at))), [id]);
-  const [a, setA] = useState<Athlete | null>(isNew ? blank() : null);
+  const [a, setA] = useState<Athlete | null>(isNew ? { ...blank(), staff } : null);
   const [picking, setPicking] = useState(false);
   const [message, setMessage] = useState('');
   const [confirmDup, setConfirmDup] = useState<string | null>(null);
@@ -72,9 +72,10 @@ export function AthleteForm({ id }: { id: string }) {
     <div className="form">
       <header className="page-head">
         <button className="btn ghost" onClick={() => navigate('/roster')}>Roster</button>
-        <h1>{isNew ? 'New player' : displayName(a)}</h1>
+        <h1>{isNew ? (a.staff ? 'New coach profile' : 'New player') : displayName(a)}</h1>
       </header>
       {a.fictional && <p className="tag">Fictional practice player</p>}
+      {a.staff && <p className="tag">Coach profile: kept out of the roster, rankings, depth chart and name trainer</p>}
       {!isNew && <BullpenHistory athleteId={id} />}
       {!isNew && <p><a className="btn" href={`#/readiness/${encodeURIComponent(id)}`}>Game readiness and the next 7 days</a></p>}
 

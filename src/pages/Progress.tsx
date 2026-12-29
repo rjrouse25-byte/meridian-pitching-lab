@@ -32,7 +32,7 @@ import type { Athlete } from '../types';
 function useProgress() {
   return useLiveQuery(async () => {
     const [athletes, sessions, pitches, checkins] = await Promise.all([
-      db.athletes.filter((a) => !a.archived).toArray(),
+      db.athletes.filter((a) => !a.archived && !a.staff).toArray(),
       db.sessions.toArray(),
       db.pitches.toArray(),
       db.checkins.toArray(),
