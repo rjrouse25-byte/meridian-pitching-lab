@@ -320,6 +320,12 @@ describe('coach view', () => {
     await user.click(screen.getByRole('button', { name: 'Add drill' }));
     await waitFor(() => expect(server.tables.drills).toHaveLength(1));
     expect(server.tables.drills[0]).toMatchObject({ player_id: 'p1', name: 'Towel drill', higher_better: true });
+    // Or pick one from the coach-approved list: name and how-to fill in, with whether it counts as throws.
+    await user.selectOptions(screen.getByLabelText('Pick from the drill list'), 'rocker');
+    expect((screen.getByLabelText('Drill') as HTMLInputElement).value).toBe('Rocker throws');
+    await user.click(screen.getByRole('button', { name: 'Add drill' }));
+    await waitFor(() => expect(server.tables.drills).toHaveLength(2));
+    expect(server.tables.drills[1]).toMatchObject({ name: 'Rocker throws', how: expect.stringMatching(/Rhythm and weight shift.*counts in your throwing/) });
     // An assistant sees the staff list but can't hand out coach logins.
     await user.click(screen.getByRole('button', { name: 'All pitchers' }));
     await user.click(screen.getByRole('link', { name: 'Coaches' }));

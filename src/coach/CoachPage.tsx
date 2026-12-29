@@ -7,6 +7,7 @@ import { DrillCard } from '../plan/PlayerLogs';
 import { boiseDay } from '../plan/PlanPage';
 import { Brand } from '../components/Brand';
 import { useTopOn } from '../components/common';
+import { DAILY_GUIDE, DRILL_CUES, DRILL_PRESETS, presetHow } from '../lib/drillPresets';
 
 const sb = () => client('staff');
 const api = () => logs(sb());
@@ -284,6 +285,21 @@ function AddDrill({ playerId, onDone }: { playerId: string; onDone: () => Promis
       } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
     }}>
       <h3>Add a drill for him</h3>
+      <label>From the drill list
+        <select value="" aria-label="Pick from the drill list" onChange={(e) => {
+          const d = DRILL_PRESETS.find((x) => x.id === e.target.value);
+          if (!d) return;
+          setName(d.name); setHow(presetHow(d)); setMeasure(''); setUnit(''); setHigher(true);
+        }}>
+          <option value="">Pick a drill, or type your own below</option>
+          {(['Every plan', 'Delivery drills', 'Power'] as const).map((g) => (
+            <optgroup key={g} label={g}>
+              {DRILL_PRESETS.filter((d) => d.group === g).map((d) => <option key={d.id} value={d.id}>{d.name}{d.optional ? ' (optional)' : ''}{d.throws ? ' · throws' : ''}</option>)}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      <p className="hint">{DAILY_GUIDE} Cue to check on video, not a drill: {DRILL_CUES.map((c) => c.name.toLowerCase()).join(', ')}.</p>
       <label>Drill<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} /></label>
       <label>How to do it<textarea value={how} onChange={(e) => setHow(e.target.value)} maxLength={600} rows={3} /></label>
       <div className="row2">
