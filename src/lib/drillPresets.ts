@@ -12,16 +12,18 @@ export interface DrillPreset {
   throws: boolean;
   dose: string;
   how: string;
-  group: 'Every plan' | 'Delivery drills' | 'Power';
+  group: 'Every plan' | 'Delivery drills' | 'Power' | 'Mobility';
+  /** The moving picture shown with it, when there is one. */
+  figure?: string;
   optional?: boolean;
 }
 
 export const DRILL_PRESETS: DrillPreset[] = [
-  { id: 'catchLongToss', group: 'Every plan', name: 'Catch play out to long toss on a line', purpose: 'Builds the arm.', throws: true, dose: 'As in your daily plan',
+  { id: 'catchLongToss', group: 'Every plan', figure: 'catchPlay', name: 'Catch play out to long toss on a line', purpose: 'Builds the arm.', throws: true, dose: 'As in your daily plan',
     how: 'Start close and easy. Back up as the arm loosens, keep every throw on a line, then work back in. Never throw for max distance.' },
-  { id: 'rocker', group: 'Every plan', name: 'Rocker throws', purpose: 'Rhythm and weight shift.', throws: true, dose: '3 to 5 throws',
+  { id: 'rocker', group: 'Every plan', figure: 'rocker', name: 'Rocker throws', purpose: 'Rhythm and weight shift.', throws: true, dose: '3 to 5 throws',
     how: 'Feet set at stride width, sideways to the target. Rock back onto the back leg, rock forward, and throw.' },
-  { id: 'walkingWindup', group: 'Every plan', name: 'Walking windups', purpose: 'Carries momentum into the delivery.', throws: true, dose: '3 to 5 throws',
+  { id: 'walkingWindup', group: 'Every plan', figure: 'walkingWindup', name: 'Walking windups', purpose: 'Carries momentum into the delivery.', throws: true, dose: '3 to 5 throws',
     how: 'Take two walking steps toward the target, flow into the delivery, and throw.' },
   { id: 'pecSequence', group: 'Delivery drills', name: 'Pec sequence', purpose: 'Arm path and timing.', throws: true, dose: '3 to 5 throws',
     how: 'Your coach shows the setup. Catch-play effort, regular baseball.' },
@@ -37,10 +39,14 @@ export const DRILL_PRESETS: DrillPreset[] = [
     how: 'Stride and land with the front leg firm, then throw over it. Hold the finish for a second.' },
   { id: 'kingOfHill', group: 'Delivery drills', name: 'Drive drill (King of the Hill)', purpose: 'Push off the back leg.', throws: true, dose: '3 to 5 throws',
     how: 'Balance on the back leg, sink into it, push toward the target, and throw.' },
-  { id: 'mbRotational', group: 'Power', name: 'Two-hand rotational med ball throws', purpose: 'Power. Already in the strength plan.', throws: false, dose: 'As your strength coach sets',
+  { id: 'mbRotational', group: 'Power', figure: 'medballRotation', name: 'Two-hand rotational med ball throws', purpose: 'Power. Already in the strength plan.', throws: false, dose: 'As your strength coach sets',
     how: 'Side-on to a wall, ball at the back hip, turn the hips and throw it into the wall with both hands. Both sides.' },
   { id: 'mbSlam', group: 'Power', name: 'Two-hand overhead med ball slams', purpose: 'Power, on lift days.', throws: false, dose: 'As your strength coach sets',
     how: 'Reach the ball overhead with both hands and slam it into the ground in front of you.' },
+  { id: 'threadNeedle', group: 'Mobility', figure: 'threadNeedle', name: 'Thread the needle', purpose: 'For a stiff upper back.', throws: false, dose: '8 each side',
+    how: 'Hands and knees. Reach one arm under your body, then open it up to the ceiling, eyes following the hand.' },
+  { id: 'hip9090', group: 'Mobility', figure: 'hip9090', name: '90/90 hip switches, extra', purpose: 'For tight hip rotation.', throws: false, dose: '10 switches, twice a day',
+    how: 'Sit with both knees bent at 90 degrees and rotate side to side, slow and tall.' },
 ];
 
 /** A coaching cue checked on video, not a drill of its own. */
@@ -53,4 +59,9 @@ export const DAILY_GUIDE = 'Usually 2 or 3 drills a day and 8 to 12 throws total
 /** The text saved with the drill, so the player sees what it is for and whether it counts as throws. */
 export function presetHow(p: DrillPreset): string {
   return `${p.purpose} ${p.how} ${p.dose}.${p.throws ? ' Each rep counts in your throwing for the day.' : ' Not a throw.'}`.replace(/\.\./g, '.');
+}
+
+/** The picture for a drill a coach assigned from the list, matched by its name. */
+export function figureForDrill(name: string): string | null {
+  return DRILL_PRESETS.find((d) => d.name === name)?.figure ?? null;
 }

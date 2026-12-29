@@ -512,3 +512,19 @@ body, button, input, select, textarea { word-spacing: .08em; }
 .delta.down { color: #b23a2e; }
 .private-tag { font-size: .75rem; }
 @media (max-width: 420px) { .howto-body { flex-direction: column; } }
+/* Minimal plan rows: picture, name and dose; tap for how */
+.ex-text summary { list-style: none; cursor: pointer; display: flex; flex-direction: column; gap: 2px; padding-top: 6px; }
+.ex-text summary::-webkit-details-marker { display: none; }
+.ex-text summary .dose { color: var(--muted, #6b7280); font-size: .92rem; }
+.ex-text summary::after { content: 'How'; font-size: .8rem; color: var(--blue, #00274c); text-decoration: underline; margin-top: 2px; }
+.ex-text[open] summary::after { content: 'Hide'; }
+.ex-text p { margin: 6px 0 0; }
+.ex-list li.ex-item { margin-bottom: 8px; }
+.moved-line { margin: 8px 0 0; font-weight: 600; }
+.drill .ex-fig { float: right; margin-left: 10px; }
+details.block > summary { list-style: none; cursor: pointer; position: relative; padding-right: 28px; }
+details.block > summary::-webkit-details-marker { display: none; }
+details.block > summary h2 { margin-bottom: 2px; }
+details.block > summary::after { content: '+'; position: absolute; right: 0; top: 0; font-size: 1.4rem; line-height: 1; color: var(--blue, #00274c); }
+details.block[open] > summary::after { content: '\2212'; }
+details.block[open] > summary { margin-bottom: 10px; }

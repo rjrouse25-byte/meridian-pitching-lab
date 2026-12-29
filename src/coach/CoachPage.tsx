@@ -292,7 +292,7 @@ function AddDrill({ playerId, onDone }: { playerId: string; onDone: () => Promis
           setName(d.name); setHow(presetHow(d)); setMeasure(''); setUnit(''); setHigher(true);
         }}>
           <option value="">Pick a drill, or type your own below</option>
-          {(['Every plan', 'Delivery drills', 'Power'] as const).map((g) => (
+          {(['Every plan', 'Delivery drills', 'Power', 'Mobility'] as const).map((g) => (
             <optgroup key={g} label={g}>
               {DRILL_PRESETS.filter((d) => d.group === g).map((d) => <option key={d.id} value={d.id}>{d.name}{d.optional ? ' (optional)' : ''}{d.throws ? ' · throws' : ''}</option>)}
             </optgroup>

@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { client, player, type RemotePlayer, type TestSummary } from '../lib/playerApp';
 import { THROW_KINDS, drillProgress, logs, shift, throwLabel, type ArmCareLog, type Drill, type DrillLog, type ThrowKind, type ThrowLog } from '../lib/logs';
 import { boiseDay } from './PlanPage';
+import { ExerciseFigure } from './figures';
+import { figureForDrill } from '../lib/drillPresets';
 
 const api = () => logs(client('player'));
 const EFFORTS = [50, 60, 70, 80, 90, 100];
@@ -102,6 +104,7 @@ export function DrillCard({ d, all, children }: { d: Drill; all: DrillLog[]; chi
   const unit = d.unit ? ` ${d.unit}` : '';
   return (
     <div className="panel drill">
+      {figureForDrill(d.name) && <ExerciseFigure id={figureForDrill(d.name)!} size={72} />}
       <h3>{d.name}</h3>
       {d.how && <p>{d.how}</p>}
       {d.measure && <p className="hint">Record: {d.measure}{d.unit ? ` (${d.unit})` : ''}. {d.higher_better ? 'Higher is better.' : 'Lower is better.'}</p>}

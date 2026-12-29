@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { player, type BullpenSummary, type RemoteCheckin, type RemotePlayer } from '../lib/playerApp';
+import { client, player, type BullpenSummary, type RemoteCheckin, type RemotePlayer } from '../lib/playerApp';
+import { logs } from '../lib/logs';
 import { AREAS, DAYS, FEELS, PLAN_STATUS, feelFromCheckIn, planFor, type DayKind, type Feel, type Plan } from './plans';
-import { ROLE_LABEL, daysFromGamePlan, planForRole, schedule, type GamePlanDays } from './cycle';
+import { ROLE_LABEL, addDays, carryFromYesterday, daysFromGamePlan, planForRole, schedule, withCarry, type GamePlanDays } from './cycle';
 import { LogToday, MyDrills } from './PlayerLogs';
 import { ExerciseFigure } from './figures';
 import { Brand } from '../components/Brand';
@@ -150,7 +151,7 @@ function Today({ me }: { me: RemotePlayer }) {
           <p className="hint">Do this in place of the regular arm care until the athletic trainer says you&rsquo;re done. If anything hurts, stop and tell them.</p>
         </section>
       )}
-      {showPlan && planFeel !== 'pain' && me.trainer_program.length === 0 && <Cycle feel={planFeel!} lastBullpen={lastBullpen} gamePlan={me.game_plan as GamePlanDays | null | undefined} />}
+      {showPlan && planFeel !== 'pain' && me.trainer_program.length === 0 && <Cycle feel={planFeel!} lastBullpen={lastBullpen} gamePlan={me.game_plan as GamePlanDays | null | undefined} playerId={me.id} />}
       <LogToday me={me} role={planFeel === 'pain' ? 'stop' : me.trainer_program.length ? 'trainer' : (daysFromGamePlan(me.game_plan as GamePlanDays | null | undefined, day) ?? schedule(day, lastBullpen))[0]?.role ?? ''} />
     </>
   );
@@ -272,21 +273,27 @@ function RoadToGame({ gp }: { gp: GamePlanDays & { built?: number; target?: numb
   );
 }
 
-function Cycle({ feel, lastBullpen, gamePlan }: { feel: Feel; lastBullpen: string | null; gamePlan?: GamePlanDays | null }) {
+export function Cycle({ feel, lastBullpen, gamePlan, playerId }: { feel: Feel; lastBullpen: string | null; gamePlan?: GamePlanDays | null; playerId: string }) {
   const today = boiseDay();
   const fromCoach = daysFromGamePlan(gamePlan, today);
   const days = fromCoach ?? schedule(today, lastBullpen);
   const [pick, setPick] = useState(0);
+  const yesterday = addDays(today, -1);
+  const [yDone, setYDone] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (fromCoach) return;
+    logs(client('player')).armCare([playerId], yesterday).then((r) => setYDone(r.find((x) => x.day === yesterday)?.done ?? null), () => setYDone(undefined));
+  }, [playerId, yesterday, !!fromCoach]);
+  const carry = !fromCoach && yDone !== undefined ? carryFromYesterday(schedule(yesterday, lastBullpen, undefined, 1)[0].role, yDone, days[0].role, feel) : null;
   const sel = days[Math.min(pick, days.length - 1)];
   const label = (d: string, i: number) => (i === 0 ? 'Today' : new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' }));
-  const plan = planForRole(pick === 0 ? feel : 'good', sel.role);
-  const title = fromCoach ? 'Until your next outing' : 'Until your next bullpen';
+  const plan = pick === 0 ? withCarry(planForRole(feel, sel.role), carry) : planForRole('good', sel.role);
+  const title = fromCoach ? 'Until your next outing' : 'Your week';
   return (
     <>
       {fromCoach && gamePlan && <RoadToGame gp={gamePlan} />}
       <section aria-label={title}>
-        <h2>{title}</h2>
-        <div className="cycle" role="tablist">
+        <div className="cycle" role="tablist" aria-label={title}>
           {days.map((d, i) => (
             <button key={d.date} role="tab" aria-selected={i === pick} className={`cycle-day ${i === pick ? 'on' : ''} role-${d.role}`} onClick={() => setPick(i)}>
               <span className="cycle-when">{label(d.date, i)}</span>
@@ -294,9 +301,9 @@ function Cycle({ feel, lastBullpen, gamePlan }: { feel: Feel; lastBullpen: strin
             </button>
           ))}
         </div>
-        {pick > 0 && <p className="hint">This is the plan if your arm feels good that day. Check in that morning and it changes if it doesn&rsquo;t.</p>}
+        {pick > 0 && <p className="hint">If your arm feels good that day.</p>}
         {sel.throwing && (pick > 0 || feel === 'good') && <p className="panel throw-line"><strong>{sel.throwing}</strong></p>}
-        <PlanView plan={plan} feel={pick === 0 ? feel : 'good'} day={null} onReset={() => setPick(0)} resetLabel="Back to today" hideReset={pick === 0} />
+        <PlanView plan={plan} feel={pick === 0 ? feel : 'good'} day={null} onReset={() => setPick(0)} resetLabel="Back to today" hideReset={pick === 0} quiet note={pick === 0 ? carry?.line : null} />
       </section>
     </>
   );
@@ -346,34 +353,42 @@ export function PlanFlow({ fixedFeel }: { fixedFeel?: Feel }) {
   return <PlanView plan={plan} feel={feel} day={day} onReset={reset} resetLabel={fixedFeel ? 'Pick another kind of day' : 'Start over'} hideReset={fixedFeel === 'pain'} />;
 }
 
-function PlanView({ plan, feel, day, onReset, resetLabel, hideReset }: { plan: Plan; feel: Feel; day: DayKind | null; onReset: () => void; resetLabel: string; hideReset?: boolean }) {
+function PlanView({ plan, feel, day, onReset, resetLabel, hideReset, quiet, note }: { plan: Plan; feel: Feel; day: DayKind | null; onReset: () => void; resetLabel: string; hideReset?: boolean; quiet?: boolean; note?: string | null }) {
   const dayLabel = day ? DAYS.find((d) => d.id === day)!.label : null;
   return (
     <section aria-live="polite">
-      <p className="hint">{FEELS.find((f) => f.id === feel)!.label}{dayLabel && feel !== 'pain' ? ` · ${dayLabel}` : ''}</p>
+      {!quiet && <p className="hint">{FEELS.find((f) => f.id === feel)!.label}{dayLabel && feel !== 'pain' ? ` · ${dayLabel}` : ''}</p>}
       <div className={`panel ${plan.stop ? 'hold' : ''}`}>
         <p className="big-word">{plan.headline}</p>
         {plan.say.length > 0 && <ul className="say">{plan.say.map((s) => <li key={s}>{s}</li>)}</ul>}
+        {note && <p className="moved-line">{note}</p>}
       </div>
       {PLAN_STATUS === 'draft' && !plan.stop && <p className="hint draft-note">Draft routine, still being reviewed by your coaches.</p>}
-      {plan.blocks.map((b) => (
+      {plan.blocks.map((b) => b.items.length === 0 ? (
         <div key={b.title} className="panel">
           <h2>{b.title}</h2>
           {b.note && <p className="hint">{b.note}</p>}
-          {b.items.length > 0 && (
+        </div>
+      ) : (
+        <details key={b.title} className="panel block" open={plan.blocks.length === 1}>
+          <summary>
+            <h2>{b.title}</h2>
+            <span className="hint">{b.items.length} {b.items.length === 1 ? 'move' : 'moves'}{b.note ? `. ${b.note}` : ''}</span>
+          </summary>
+          {(
             <ol className="ex-list">
               {b.items.map((x) => (
                 <li key={x.id} className="ex-item">
-                  <ExerciseFigure id={x.id} />
-                  <div className="ex-text">
-                    <strong>{x.name}</strong>{x.dose && <span className="dose"> {x.dose}</span>}
-                    <div className="hint">{x.how}</div>
-                  </div>
+                  <ExerciseFigure id={x.id} size={72} />
+                  <details className="ex-text">
+                    <summary><strong>{x.name}</strong>{x.dose && <span className="dose">{x.dose}</span>}</summary>
+                    <p className="hint">{x.how}</p>
+                  </details>
                 </li>
               ))}
             </ol>
           )}
-        </div>
+        </details>
       ))}
       {!hideReset && <button className="btn big" onClick={onReset}>{resetLabel}</button>}
     </section>

@@ -93,7 +93,7 @@ describe('player app', () => {
     await waitFor(() => expect(server.tables.player_checkins).toHaveLength(1));
     expect(server.tables.player_checkins[0]).toMatchObject({ player_id: 'p1', day: today, arm_scale: 3, areas: ['Elbow'], flag: '' });
     // 3 picks the light version of today's piece of the bullpen-to-bullpen plan.
-    expect(await screen.findByText('Until your next bullpen')).toBeTruthy();
+    expect(await screen.findByRole('tablist', { name: 'Your week' })).toBeTruthy();
     expect(screen.getByText(planForRole('tired', schedule(today, null)[0].role).headline)).toBeTruthy();
   });
 
@@ -141,7 +141,7 @@ describe('trainer program', () => {
     const user = userEvent.setup();
     render(<PlanPage />);
     expect(await screen.findByText('Road to a full game')).toBeTruthy();
-    expect(screen.getByText('Until your next outing')).toBeTruthy();
+    expect(screen.getByRole('tablist', { name: 'Until your next outing' })).toBeTruthy();
     expect(screen.getByText(/catch play out to 90 to 120 feet/)).toBeTruthy();
     expect(screen.getAllByRole('tab')).toHaveLength(3);
     await user.click(screen.getAllByRole('tab')[2]);
@@ -156,7 +156,7 @@ describe('trainer program', () => {
     render(<PlanPage />);
     expect(await screen.findByText('From the athletic trainer')).toBeTruthy();
     expect(screen.getByText('Side-lying ER 3x15')).toBeTruthy();
-    expect(screen.queryByText('Until your next bullpen')).toBeNull();
+    expect(screen.queryByRole('tablist', { name: 'Your week' })).toBeNull();
     cleanup();
     server.tables.player_checkins.push({ id: 'k1', player_id: 'p1', day: today, arm_scale: null, areas: [], flag: 'pain', created_at: new Date(Date.now() + 1000).toISOString() });
     render(<PlanPage />);

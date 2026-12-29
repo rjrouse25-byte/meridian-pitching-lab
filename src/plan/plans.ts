@@ -50,6 +50,14 @@ export const EX: Record<string, Exercise> = {
   proneRowEr: { id: 'proneRowEr', dose: '2 x 10', name: 'Prone row into rotation', how: 'Face down, row the dumbbell up, then rotate it forward until your forearm points ahead. Lower slowly.' },
   elbowCurlPress: { id: 'elbowCurlPress', dose: '2 x 10 each', name: 'Biceps curls and triceps extensions', how: 'Light dumbbells, slow on the way down.' },
   forearmGrip: { id: 'forearmGrip', dose: '2 x 10 each', name: 'Forearm work for the elbow', how: 'Light dumbbell wrist curls, then slow forearm turns palm up and palm down holding a light hammer near the head. Plus grip squeezes.' },
+  // Recovery day mat flow (8 to 10 minutes) and the daily dead bug.
+  rollDown: { id: 'rollDown', dose: '5 slow reps', name: 'Roll-down', how: 'Stand tall, chin to chest, roll down one bone at a time, hang, roll back up. Knees soft. Breathe out going down.' },
+  deadBug: { id: 'deadBug', dose: '2 x 6 each side', name: 'Dead bug', how: 'On your back, arms up, knees over hips. Lower the opposite arm and leg slowly. Low back stays pressed flat. Breathe out as you reach.' },
+  singleLegBridge: { id: 'singleLegBridge', dose: '2 x 6 each leg, 2-second hold', name: 'Single-leg bridge', how: 'One foot flat, other knee pulled in. Drive through the heel, hips level, no arching. Feel it in the glute, not the low back.' },
+  sideLyingLegLift: { id: 'sideLyingLegLift', dose: '1 x 12 each leg', name: 'Side-lying leg lift', how: 'On your side in a straight line, top leg slightly behind. Lift with the heel leading, toes forward, hips stacked. No rolling back.' },
+  sidePlank: { id: 'sidePlank', dose: '2 x 20 seconds each side', name: 'Side plank', how: 'Elbow under shoulder, knees down to start. Straight line head to feet.' },
+  birdDog: { id: 'birdDog', dose: '1 x 6 each side, 3-second hold', name: 'Bird dog', how: 'Hands and knees. Reach the opposite arm and leg long, no twisting. Back stays flat enough to hold a ball.' },
+  threadNeedle: { id: 'threadNeedle', dose: '8 each side', name: 'Thread the needle', how: 'Hands and knees. Reach one arm under your body, then open it up to the ceiling, eyes following the hand. Both sides.' },
   lowerCore: { id: 'lowerCore', dose: "Strength coach's plan", name: 'Lower body and core', how: 'Your normal lifting plan.' },
 };
 
@@ -58,7 +66,10 @@ export const mobility = [EX.openBooks, EX.hip9090, EX.shoulderStretch, EX.balanc
 export const bandSeries = [EX.bandFwdExt, EX.bandSideExt, EX.bandFlies, EX.bandIrEr, EX.bandElevated, EX.bandThrows];
 /** Thrower's Ten style arm strength, in order. */
 export const armStrength = [EX.d2Diagonal, EX.sideLyingEr, EX.proneYT, EX.scaption, EX.proneRowEr, EX.elbowCurlPress, EX.forearmGrip];
-export const armWarmup = [EX.dynamic, ...mobility, ...bandSeries, EX.pushUpPlus];
+export const armWarmup = [EX.dynamic, EX.deadBug, ...mobility, ...bandSeries, EX.pushUpPlus];
+/** Recovery day mat flow, in order. Arm number 5 or more skips the two that put weight through the shoulder. */
+export const matFlow = [EX.rollDown, EX.deadBug, EX.singleLegBridge, EX.sideLyingLegLift, EX.sidePlank, EX.birdDog];
+export const matFlowNoShoulder = matFlow.filter((x) => x.id !== 'sidePlank' && x.id !== 'birdDog');
 const afterThrowing = [EX.shoulderTube, EX.lightEr, EX.stretchAgain];
 
 export interface Block { title: string; note?: string; items: Exercise[] }
@@ -109,7 +120,7 @@ export const PLANS_BY_FEEL: Record<Exclude<Feel, 'pain'>, Record<DayKind, Plan>>
     off: {
       headline: 'No throwing today. Just your 10-minute daily arm care.',
       say: ['Every day, even off days: keeps the arm moving without tiring it.'],
-      blocks: [{ title: 'Daily arm care', note: 'About 10 minutes. Lightest band, one easy round.', items: [EX.dynamic, ...mobility, ...bandSeries.map((x) => ({ ...x, dose: '10' }))] }],
+      blocks: [{ title: 'Daily arm care', note: 'About 10 minutes. Lightest band, one easy round.', items: [EX.dynamic, EX.deadBug, ...mobility, ...bandSeries.map((x) => ({ ...x, dose: '10' }))] }],
     },
   },
   tired: {
