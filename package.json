@@ -13,7 +13,8 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@fontsource/alfa-slab-one": "^6.0.1",
+    "@fontsource-variable/merriweather-sans": "^6.0.1",
+    "@fontsource/merriweather": "^6.0.1",
     "@supabase/supabase-js": "^2.120.1",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
