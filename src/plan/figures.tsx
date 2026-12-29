@@ -56,6 +56,7 @@ export const FIGURES: Record<string, Fig> = {
   d2Diagonal: { label: 'Pull up and across like drawing a sword', band: [52, 107], a: p(front, { Re: [58, 52], Rh: [50, 62] }), b: p(front, { Re: [84, 24], Rh: [96, 10] }) },
   elbowCurlPress: { label: 'Slow curls, then triceps extensions', props: ['dbR'], a: side, b: p(side, { Re: [61, 50], Rh: [68, 34] }) },
   forearmGrip: { label: 'Forearm on the table, turn the hammer palm up and down', props: ['hammer', 'table'], a: p(side, { Re: [66, 62], Rh: [86, 62] }), b: p(side, { Re: [66, 62], Rh: [86, 62] }) },
+  squeezeCarry: { label: 'Squeeze the weight hard and walk tall', props: ['dbR'], a: p(side, { Re: [61, 50], Rh: [62, 66], Lk: [66, 86], Lf: [70, 107], Rk: [56, 86], Rf: [50, 107] }), b: p(side, { Re: [61, 50], Rh: [62, 66], Lk: [56, 86], Lf: [50, 107], Rk: [66, 86], Rf: [70, 107] }) },
   lowerCore: { label: 'Lower body and core', a: p(side, { Re: [68, 42], Rh: [80, 40], Le: [66, 42], Lh: [78, 40] }), b: p(side, { H: [66, 40], N: [64, 50], Ls: [64, 52], Rs: [64, 52], Pv: [48, 80], Lk: [70, 84], Lf: [62, 107], Rk: [71, 84], Rf: [63, 107], Re: [76, 56], Rh: [90, 54], Le: [75, 56], Lh: [89, 54] }) },
 };
 
