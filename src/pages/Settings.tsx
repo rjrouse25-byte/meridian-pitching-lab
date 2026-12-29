@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { db } from '../db';
-import { clearAll, exportAll, importAll } from '../lib/backup';
+import { clearAll, exportAll, importAll, saveBackupFile } from '../lib/backup';
 import { removeFictional, seedFictional } from '../lib/seed';
 import { PlayerAppSettings } from '../components/PlayerApp';
 
@@ -19,12 +19,10 @@ export function Settings() {
 
   async function backup() {
     const json = await exportAll(db);
-    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `pitching-lab-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    if (!(await saveBackupFile(json, `pitching-lab-backup-${new Date().toISOString().slice(0, 10)}.json`))) {
+      setMessage('No backup saved yet.');
+      return;
+    }
     localStorage.setItem('lastBackup', new Date().toISOString());
     setMessage('Backup file saved. Keep it somewhere the school approves.');
   }
@@ -62,7 +60,7 @@ export function Settings() {
 
       <section className="panel">
         <h2>Backup</h2>
-        <p className="hint">{lastBackup ? `Last backup ${new Date(lastBackup).toLocaleString()}.` : 'No backup yet.'} A backup includes photos and health answers, so store it carefully.</p>
+        <p className="hint">{lastBackup ? `Last backup ${new Date(lastBackup).toLocaleString()}.` : 'No backup yet.'} A backup includes photos, health answers and your coach login, so store it carefully.</p>
         <div className="row">
           <button className="btn primary" onClick={backup}>Save a backup file</button>
           <label className="btn">Choose a backup to restore<input type="file" accept="application/json,.json" hidden onChange={(e) => setRestoreFile(e.target.files?.[0] ?? null)} /></label>

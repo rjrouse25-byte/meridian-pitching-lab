@@ -349,6 +349,45 @@ describe('database and backups', () => {
     expect(await db.pitches.count()).toBe(0);
   });
 
+  it('carries settings and the team sign-in to a new device, and drops another team\u2019s sign-in', async () => {
+    const saved = {
+      'velo-standards': '{"starter":80,"varsity":76}', 'practice.settings': '{"ceiling":25,"effort":"80%"}',
+      'sync.teamKey': 'team-1', 'playerApp.coachLogin': '{"username":"coach","password":"made-up"}',
+    };
+    localStorage.clear();
+    for (const [k, v] of Object.entries(saved)) localStorage.setItem(k, v);
+    localStorage.setItem('mpl-coach', 'session');
+    const json = await exportAll(db);
+    expect(json).not.toContain('mpl-coach');
+    localStorage.clear();
+    let on = 0;
+    const count = () => { on += 1; };
+    window.addEventListener('player-app-on', count);
+    await importAll(db, json);
+    window.removeEventListener('player-app-on', count);
+    for (const [k, v] of Object.entries(saved)) expect(localStorage.getItem(k)).toBe(v);
+    expect(on).toBe(1);
+
+    // Same team again: the working sign-in stays.
+    localStorage.setItem('mpl-coach', 'session');
+    await importAll(db, json);
+    expect(localStorage.getItem('mpl-coach')).toBe('session');
+    // Another team's phone: its sign-in goes.
+    localStorage.setItem('sync.teamKey', 'team-2');
+    await importAll(db, json);
+    expect(localStorage.getItem('mpl-coach')).toBeNull();
+    expect(localStorage.getItem('sync.teamKey')).toBe('team-1');
+
+    // A backup from before settings were included changes none of them.
+    const old = JSON.parse(json);
+    delete old.settings;
+    localStorage.setItem('velo-standards', '{"starter":78,"varsity":74}');
+    await importAll(db, JSON.stringify(old));
+    expect(localStorage.getItem('velo-standards')).toBe('{"starter":78,"varsity":74}');
+    expect(localStorage.getItem('sync.teamKey')).toBe('team-1');
+    localStorage.clear();
+  });
+
   it('round-trips practice records, photos and memory progress in a new backup', async () => {
     await ready(A);
     const g = await startGroup(db, [A]);

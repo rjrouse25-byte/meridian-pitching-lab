@@ -6,6 +6,43 @@ const FORMAT = 'meridian-pitching-lab-backup';
 // Version 2 adds practice records, version 3 the depth chart, version 4 test day results. Older backups still restore; newer tables start empty.
 const VERSION = 4;
 
+// Settings kept outside the database. The team key and coach login travel together, so a restored phone
+// stays on the same team instead of quietly starting a second one.
+const TEAM_KEYS = ['sync.teamKey', 'playerApp.coachLogin'];
+const SETTING_KEYS = ['velo-standards', 'practice.settings', 'roster-order', 'depth-view', 'testDay.ballLb'];
+
+function exportSettings(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const k of [...TEAM_KEYS, ...SETTING_KEYS]) {
+    const v = localStorage.getItem(k);
+    if (v !== null) out[k] = v;
+  }
+  return out;
+}
+
+/** Backups made before settings were included leave this device's settings alone. */
+function importSettings(raw: unknown): void {
+  if (!raw || typeof raw !== 'object') return;
+  const saved = raw as Record<string, unknown>;
+  const text = (k: string) => (typeof saved[k] === 'string' ? (saved[k] as string) : null);
+  for (const k of SETTING_KEYS) {
+    const v = text(k);
+    if (v !== null) localStorage.setItem(k, v);
+  }
+  window.dispatchEvent(new Event('velo-standards'));
+  if (TEAM_KEYS.every((k) => text(k) === null)) return;
+  if (TEAM_KEYS.some((k) => text(k) !== localStorage.getItem(k))) {
+    // A different team: drop the old sign-in and what was already sent for it.
+    for (const k of ['mpl-coach', 'playerApp.sent', 'sync.rosterSent']) localStorage.removeItem(k);
+  }
+  for (const k of TEAM_KEYS) {
+    const v = text(k);
+    if (v === null) localStorage.removeItem(k);
+    else localStorage.setItem(k, v);
+  }
+  if (text('playerApp.coachLogin') !== null) window.dispatchEvent(new Event('player-app-on'));
+}
+
 async function blobToDataUrl(b: Blob | null): Promise<string | null> {
   if (!b) return null;
   const buf = new Uint8Array(await b.arrayBuffer());
@@ -51,8 +88,31 @@ export async function exportAll(db: LabDB): Promise<string> {
     otherThrows: await db.otherThrows.toArray(),
     depth: await db.depth.toArray(),
     tests: await db.tests.toArray(),
+    settings: exportSettings(),
   };
   return JSON.stringify(data);
+}
+
+/** Hands the backup file to the phone's share sheet (Save to Files), or downloads it. False means the coach backed out. */
+export async function saveBackupFile(json: string, name: string): Promise<boolean> {
+  const file = new File([json], name, { type: 'application/json' });
+  if (navigator.maxTouchPoints > 0 && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return true;
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return false;
+      // Anything else: fall through to a plain download.
+    }
+  }
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  // Safari can still be reading the file after the click.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return true;
 }
 
 /** Replaces everything on this device with the backup. */
@@ -83,6 +143,7 @@ export async function importAll(db: LabDB, json: string): Promise<{ athletes: nu
     await db.depth.bulkAdd(data.depth ?? []);
     await db.tests.bulkAdd(data.tests ?? []);
   });
+  importSettings(data.settings);
   return { athletes: athletes.length };
 }
 
