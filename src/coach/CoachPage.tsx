@@ -38,7 +38,7 @@ export function CoachPage() {
 
   return (
     <div className="app coach-wide">
-      <Brand />
+      <Brand who="Coaches" />
       {error && <p className="error">{error}</p>}
       {me === undefined && <p className="hint">Loading&hellip;</p>}
       {me === null && <CoachSignIn onDone={async () => { setError(''); await refresh(); }} />}
@@ -330,7 +330,7 @@ function Staff({ me }: { me: Me }) {
         <div className="panel">
           <p>Login for <strong>{shown.name}</strong>. It shows only now, so send it to them.</p>
           <p>Username: <strong>{shown.username}</strong><br />Password: <strong>{shown.password}</strong></p>
-          <button className="btn" onClick={() => void navigator.clipboard?.writeText(`Meridian Pitching coach login\n${location.href.split('#')[0]}\nUsername: ${shown.username}\nPassword: ${shown.password}`)}>Copy</button>
+          <button className="btn" onClick={() => void navigator.clipboard?.writeText(`Pitching Lab coach login\n${location.href.split('#')[0]}\nUsername: ${shown.username}\nPassword: ${shown.password}`)}>Copy</button>
           <button className="btn ghost" onClick={() => setShown(null)}>Done</button>
         </div>
       )}

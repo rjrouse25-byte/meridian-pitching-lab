@@ -144,7 +144,7 @@ export function playerLink(base = window.location.href): string {
 }
 
 export function loginMessage(name: string, login: Login, base?: string): string {
-  return `${name}, here's your Meridian pitching app.\n${playerLink(base)}\nUsername: ${login.username}\nPassword: ${login.password}\nOn iPhone, tap Share, then Add to Home Screen.`;
+  return `${name}, here's your Pitching Lab app.\n${playerLink(base)}\nUsername: ${login.username}\nPassword: ${login.password}\nOn iPhone, tap Share, then Add to Home Screen.`;
 }
 
 /** One pitcher's day: every card that day pooled, built from the coach's own records. */

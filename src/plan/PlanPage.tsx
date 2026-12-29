@@ -28,7 +28,7 @@ export function PlanPage() {
 
   return (
     <div className="app plan">
-      <Brand />
+      <Brand who={me ? me.first_name : undefined} />
       {error && <p className="error">{error}</p>}
       {me === undefined && <p className="hint">Loading&hellip;</p>}
       {me && <PlayerHome me={me} onSignOut={async () => { await player.signOut(); await refresh(); }} />}
@@ -72,7 +72,7 @@ function PlayerHome({ me, onSignOut }: { me: RemotePlayer; onSignOut: () => void
   return (
     <>
       <header className="page-head">
-        <h1>Hi {me.first_name}</h1>
+        <h1>{tab === 'today' ? 'Today' : tab === 'drills' ? 'My drills' : 'My bullpens'}</h1>
         <button className="btn ghost" onClick={onSignOut}>Sign out</button>
       </header>
       {tab === 'today' ? <Today me={me} /> : tab === 'drills' ? <MyDrills me={me} /> : <Bullpens me={me} />}
