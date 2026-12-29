@@ -12,17 +12,15 @@ export function boiseDay(d: Date = new Date()): string {
 }
 
 // The player app. Signed in: two-tap arm check-in, today's plan and focus, and his own bullpens.
-// Not signed in: arm care by how his arm feels, with nothing saved.
 export function PlanPage() {
   const [me, setMe] = useState<RemotePlayer | null | undefined>(undefined);
-  const [guest, setGuest] = useState(false);
   const [error, setError] = useState('');
 
   const refresh = useCallback(async () => {
     try {
       setMe(await player.me());
     } catch (e) {
-      setError(navigator.onLine ? (e as Error).message : 'No connection. Your plan still works below.');
+      setError(navigator.onLine ? (e as Error).message : 'No connection. Try again when you have signal.');
       setMe(null);
     }
   }, []);
@@ -31,26 +29,15 @@ export function PlanPage() {
   return (
     <div className="app plan">
       <Brand />
-      {PLAN_STATUS === 'draft' && <p className="draft-banner" role="note">Arm care is a draft for coach review.</p>}
       {error && <p className="error">{error}</p>}
       {me === undefined && <p className="hint">Loading&hellip;</p>}
-      {me && <PlayerHome me={me} onSignOut={async () => { await player.signOut(); setGuest(false); await refresh(); }} />}
-      {me === null && !guest && <SignIn onDone={refresh} onGuest={() => setGuest(true)} />}
-      {me === null && guest && (
-        <>
-          <header className="page-head"><h1>Today&rsquo;s arm care</h1><button className="btn ghost" onClick={() => setGuest(false)}>Sign in</button></header>
-          <p className="hint">Not signed in. Nothing is saved.</p>
-          <PlanFlow />
-        </>
-      )}
-      <footer className="hint plan-foot">
-        This app is not medical advice or a medical clearance. If something hurts, stop and tell your coach and the athletic trainer.
-      </footer>
+      {me && <PlayerHome me={me} onSignOut={async () => { await player.signOut(); await refresh(); }} />}
+      {me === null && <SignIn onDone={refresh} />}
     </div>
   );
 }
 
-function SignIn({ onDone, onGuest }: { onDone: () => Promise<void>; onGuest: () => void }) {
+function SignIn({ onDone }: { onDone: () => Promise<void> }) {
   const [name, setName] = useState('');
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
@@ -74,8 +61,7 @@ function SignIn({ onDone, onGuest }: { onDone: () => Promise<void>; onGuest: () 
       <label>Password<input type="password" autoComplete="current-password" autoCapitalize="none" value={pw} onChange={(e) => setPw(e.target.value)} required /></label>
       {error && <p className="error" role="alert">{error}</p>}
       <button className="btn primary big" disabled={busy}>{busy ? 'Signing in\u2026' : 'Sign in'}</button>
-      <p className="hint">Your coach sends you your username and password. You stay signed in.</p>
-      <button type="button" className="btn ghost" onClick={onGuest}>Arm care without signing in</button>
+      <p className="hint">Your coach gives you your login.</p>
     </form>
   );
 }
@@ -368,6 +354,7 @@ function PlanView({ plan, feel, day, onReset, resetLabel, hideReset }: { plan: P
         <p className="big-word">{plan.headline}</p>
         {plan.say.length > 0 && <ul className="say">{plan.say.map((s) => <li key={s}>{s}</li>)}</ul>}
       </div>
+      {PLAN_STATUS === 'draft' && !plan.stop && <p className="hint draft-note">Draft routine, still being reviewed by your coaches.</p>}
       {plan.blocks.map((b) => (
         <div key={b.title} className="panel">
           <h2>{b.title}</h2>
