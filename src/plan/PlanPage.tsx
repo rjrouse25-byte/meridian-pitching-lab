@@ -179,13 +179,14 @@ export function CheckIn({ lastScale, onSave }: { lastScale: number | null; onSav
 
   return (
     <section className="panel" aria-labelledby="q-arm">
-      <h2 id="q-arm">How does your arm feel?</h2>
-      <p className="hint">0 is nothing, 10 is the worst.{lastScale !== null ? ` Last time: ${lastScale}.` : ''}</p>
-      <div className="scale" role="group" aria-label="Arm number">
+      <h2 id="q-arm">How sore is your arm?</h2>
+      <p className="hint">Lower is better.{lastScale !== null ? ` Last time: ${lastScale}.` : ''}</p>
+      <div className="scale" role="group" aria-label="Arm soreness, 0 none to 10 worst">
         {Array.from({ length: 11 }, (_, n) => (
           <button key={n} type="button" className={`scale-n ${scale === n ? 'on' : ''}`} aria-pressed={scale === n} onClick={() => setScale(scale === n ? null : n)}>{n}</button>
         ))}
       </div>
+      <div className="scale-ends" aria-hidden="true"><span>0 = no soreness</span><span>10 = worst soreness</span></div>
       {!!scale && (
         <>
           <p className="label">Where?</p>

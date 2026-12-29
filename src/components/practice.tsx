@@ -53,12 +53,13 @@ export function CheckInForm({ athleteId, date, lastScale, onDone, onCancel, timi
   return (
     <div className="checkin private-box">
       {title && <h2>{title}</h2>}
-      <div className="label">How does your arm feel{timing === 'after' ? ' now' : ''}? 0 is nothing, 10 is the worst.{lastScale !== null && lastScale !== undefined ? ` Last time: ${lastScale}.` : ''}</div>
-      <div className="scale" role="group" aria-label="Arm number">
+      <div className="label">How sore is your arm{timing === 'after' ? ' now' : ''}? Lower is better.{lastScale !== null && lastScale !== undefined ? ` Last time: ${lastScale}.` : ''}</div>
+      <div className="scale" role="group" aria-label="Arm soreness, 0 none to 10 worst">
         {Array.from({ length: 11 }, (_, n) => (
           <button key={n} type="button" className={`scale-n ${scale === n ? 'on' : ''}`} aria-pressed={scale === n} onClick={() => setScale(scale === n ? null : n)}>{n}</button>
         ))}
       </div>
+      <div className="scale-ends" aria-hidden="true"><span>0 = no soreness</span><span>10 = worst soreness</span></div>
       {!!scale && (
         <>
           <div className="label">Where?</div>
