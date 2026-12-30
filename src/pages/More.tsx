@@ -4,6 +4,7 @@ import { navigate } from '../components/common';
 const ITEMS: Array<[string, string, string]> = [
   ['/practice', 'Practice', 'Arm check-ins, holds, this practice\'s pitch limit and effort, paper and helper cards'],
   ['/practice/messages', 'Player messages', 'Drafts to send through GameChanger'],
+  ['/capacity', 'Velocity capacity', 'Engine tests against top fastball, coach only'],
   ['/train', 'Names', 'Learn faces and names'],
   ['/intake', 'Throwing history', 'Import the questionnaire'],
   ['/settings', 'Settings', 'Backup, helper sync, fictional roster'],

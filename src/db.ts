@@ -15,6 +15,7 @@ import type {
   ReviewLog,
 } from './types';
 import type { DepthChart } from './lib/depth';
+import type { CapacityTest } from './lib/capacity';
 
 export class LabDB extends Dexie {
   athletes!: Table<Athlete, string>;
@@ -31,6 +32,7 @@ export class LabDB extends Dexie {
   pitches!: Table<PitchRecord, string>;
   otherThrows!: Table<OtherThrows, number>;
   depth!: Table<DepthChart, string>;
+  tests!: Table<CapacityTest, string>;
 
   constructor(name = 'meridian-pitching-lab') {
     super(name);
@@ -55,6 +57,10 @@ export class LabDB extends Dexie {
     // Version 3 only adds the projected depth chart.
     this.version(3).stores({
       depth: 'id',
+    });
+    // Version 4 only adds velocity capacity test days (coach only).
+    this.version(4).stores({
+      tests: 'id, athleteId, date',
     });
   }
 }

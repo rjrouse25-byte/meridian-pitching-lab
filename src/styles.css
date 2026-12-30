@@ -471,3 +471,11 @@ a.btn { text-decoration: none; }
 /* Merriweather Sans sets words close together; a little more space reads better on a phone. */
 body, button, input, select, textarea { word-spacing: .08em; }
 @media (max-width: 430px) { .staff-table { font-size: 13px; } }
+
+/* Velocity capacity (coach only) */
+.cap-table td { font-size: 14px; }
+.cap-below { color: var(--miss); font-weight: 600; }
+.cap-above { color: var(--ok); font-weight: 600; }
+.cap-inline { color: var(--muted); }
+.cap-pair { display: flex; align-items: center; gap: 6px; }
+.cap-pair input { width: 4.5em; }
