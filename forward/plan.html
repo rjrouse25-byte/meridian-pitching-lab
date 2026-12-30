@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#00274c" />
+    <meta name="robots" content="noindex" />
+    <title>Pitching Lab has moved</title>
+    <style>
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; text-align: center; background: #00274c; color: #fff; font: 18px/1.5 -apple-system, system-ui, sans-serif; }
+      main { padding: 32px; max-width: 420px; }
+      h1 { color: #ffcb05; font-family: Georgia, serif; font-size: 28px; line-height: 1.2; }
+      a { display: inline-block; margin-top: 12px; padding: 14px 22px; border-radius: 11px; background: #ffcb05; color: #00274c; font-weight: 700; text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Pitching Lab has moved</h1>
+      <p id="how">Taking you to the new address.</p>
+      <a id="go" href="https://meridianpitching.github.io/">Open Pitching Lab</a>
+    </main>
+    <script>
+      // Keeps the page (coach, player or coach view) and everything after the #, which helper links need.
+      // Saved data at this address is left alone.
+      var page = (location.pathname.match(/(plan|staff)\.html$/) || [''])[0];
+      var to = 'https://meridianpitching.github.io/' + page + location.search + location.hash;
+      document.getElementById('go').href = to;
+      if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) {
+        document.getElementById('how').textContent = 'Open the new address in Safari, add it to your home screen, then delete this icon.';
+      } else {
+        location.replace(to);
+      }
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+    </script>
+  </body>
+</html>
