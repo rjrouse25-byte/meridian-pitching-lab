@@ -1,3 +1,7 @@
+# Moved
+
+The app now lives at https://meridianbaseball.github.io, built from https://github.com/meridianbaseball/meridianbaseball.github.io. This repository only publishes the forwarding page in `forward/`. Do not publish app changes from here.
+
 # Meridian Pitching Lab
 
 Roster, photos (camera, library or a frame from a video), name pronunciation, a name-and-face trainer
